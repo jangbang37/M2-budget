@@ -166,3 +166,73 @@ def validate_category_name(text: str) -> str:
 def parse_tags(text: str) -> list[str]:
     # 쉼표로 자르고, 각 조각의 빈칸을 지우고, 빈 조각은 버려요.
     return [tag.strip() for tag in text.split(",") if tag.strip()]
+
+
+# ---------------- 반복 내역 규칙 (보너스) ----------------
+
+
+# 반복 규칙 = "매달 며칠에, 어떤 거래가 생긴다"는 약속이에요. 예: 매달 25일 월급 3,000,000원
+# 거래(Transaction)와 비슷하지만, 날짜 대신 "며칠(day)"만 가지고 있어요.
+@dataclass
+class RecurringRule:
+    """매달 자동으로 만들 거래의 규칙이에요. (자동이체 장부 한 줄)"""
+
+    # 규칙 번호예요. 예: RC-001
+    id: str
+    # 매달 며칠인지. 1~31. (31일이 없는 달은 그 달 마지막 날로 맞춰요)
+    day: int
+    # 거래 종류 (income/expense)
+    type: str
+    # 금액
+    amount: int
+    # 카테고리
+    category: str
+    # 메모 (선택)
+    memo: str = ""
+    # 태그 목록 (선택)
+    tags: list[str] = field(default_factory=list)
+
+    # 파일에 저장하기 좋게 사전으로 바꿔요.
+    def to_dict(self) -> dict[str, Any]:
+        # 칸마다 이름표를 붙여서 돌려줘요.
+        return {
+            "id": self.id,
+            "day": self.day,
+            "type": self.type,
+            "amount": self.amount,
+            "category": self.category,
+            "memo": self.memo,
+            "tags": list(self.tags),
+        }
+
+    # 파일에서 읽은 사전을 다시 규칙으로 바꿔요.
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "RecurringRule":
+        # 사전에서 값을 꺼내 새 규칙을 만들어 돌려줘요.
+        return cls(
+            id=str(data["id"]),
+            day=int(data["day"]),
+            type=str(data["type"]),
+            amount=int(data["amount"]),
+            category=str(data["category"]),
+            memo=str(data.get("memo", "")),
+            tags=list(data.get("tags", [])),
+        )
+
+
+# "며칠"이 1~31 사이 숫자인지 검사해요.
+def validate_day(text: str | int) -> int:
+    # 숫자로 바꿔 볼게요.
+    try:
+        # 빈칸을 지우고 정수로 바꿔요.
+        value = int(str(text).strip())
+    # 숫자가 아니면,
+    except ValueError:
+        # 오류를 던져요.
+        raise ValidationError("날(day)은 숫자로 입력해야 합니다.", "예: 25 (매달 25일)") from None
+    # 1보다 작거나 31보다 크면,
+    if not 1 <= value <= 31:
+        # 오류를 던져요.
+        raise ValidationError("날(day)은 1~31 사이여야 합니다.", "31일이 없는 달은 그 달 마지막 날로 자동으로 맞춰요.")
+    # 통과한 숫자를 돌려줘요.
+    return value

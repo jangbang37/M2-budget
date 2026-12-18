@@ -26,7 +26,7 @@ from typing import Any
 # 파일이 깨졌을 때 쓸 오류를 가져와요.
 from budget_app.errors import StorageError
 # 거래 틀(Transaction)을 가져와요.
-from budget_app.models import Transaction
+from budget_app.models import RecurringRule, Transaction
 
 # 카테고리 파일이 비어 있을 때 자동으로 넣어 줄 기본 카테고리예요. (미션의 "안 A")
 DEFAULT_CATEGORIES: tuple[str, ...] = ("food", "transport", "rent", "salary", "etc")
@@ -274,3 +274,51 @@ class BudgetStore:
             self.path,
             (to_jsonl_line({"month": m, "amount": a}) for m, a in sorted(budgets.items())),
         )
+
+
+# ---------------- 반복 규칙 저장소 (보너스) ----------------
+
+
+class RecurringStore:
+    """반복 규칙(recurring.jsonl) 파일을 맡는 창고지기예요."""
+
+    # 창고지기를 만들 때 데이터 폴더 위치를 받아요.
+    def __init__(self, data_dir: Path) -> None:
+        # 반복 규칙 파일 위치예요.
+        self.path: Path = data_dir / "recurring.jsonl"
+        # 파일이 없으면 빈 파일을 만들어요.
+        if not self.path.exists():
+            self.path.touch()
+
+    # 모든 규칙을 목록으로 돌려줘요. 규칙은 개수가 적어서 한 번에 읽어도 괜찮아요.
+    def list_all(self) -> list[RecurringRule]:
+        # 한 줄씩 읽어서 규칙으로 바꿔 모아요.
+        return [RecurringRule.from_dict(row) for row in iter_jsonl(self.path)]
+
+    # 다음에 쓸 규칙 번호를 만들어요. 예: RC-002 가 제일 크면 RC-003.
+    def next_id(self) -> str:
+        # 규칙 번호들의 숫자 부분 중 가장 큰 값을 찾아요. 없으면 0.
+        biggest = max((int(r.id.split("-")[-1]) for r in self.list_all()), default=0)
+        # 하나 더한 번호를 3자리로 맞춰 돌려줘요.
+        return f"RC-{biggest + 1:03d}"
+
+    # 규칙 하나를 파일 끝에 덧붙여요.
+    def add(self, rule: RecurringRule) -> None:
+        # 덧붙이기 모드로 열어서,
+        with self.path.open("a", encoding="utf-8", newline="\n") as f:
+            # 한 줄로 적어요.
+            f.write(to_jsonl_line(rule.to_dict()) + "\n")
+
+    # 규칙을 지워요. 지웠으면 True, 그런 번호가 없으면 False.
+    def remove(self, rule_id: str) -> bool:
+        # 지금 규칙 목록을 가져와요.
+        rules = self.list_all()
+        # 지울 번호만 뺀 새 목록을 만들어요.
+        kept = [r for r in rules if r.id != rule_id]
+        # 개수가 같으면 지울 게 없었던 거예요.
+        if len(kept) == len(rules):
+            return False
+        # 남은 규칙으로 안전하게 통째로 저장해요.
+        atomic_write_lines(self.path, (to_jsonl_line(r.to_dict()) for r in kept))
+        # 지웠다고 알려요.
+        return True

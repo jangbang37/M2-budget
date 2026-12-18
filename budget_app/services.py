@@ -18,6 +18,8 @@ from collections import defaultdict
 from collections.abc import Iterator
 # dataclass = 데이터 상자 틀을 짧게 만드는 도구. replace = 일부 칸만 바꾼 복사본을 만드는 도구.
 from dataclasses import dataclass, replace
+# calendar = 그 달이 며칠까지 있는지 알려 주는 도구예요. (반복 내역에서 2월 31일 같은 날을 막으려고)
+import calendar
 # datetime = 지금 시각(백업 폴더 이름)에 써요.
 from datetime import datetime
 # Path = 파일 위치를 다루는 도구예요.
@@ -27,16 +29,18 @@ from pathlib import Path
 from budget_app.errors import NotFoundError, ValidationError
 # 거래 틀과 검사 함수들을 가져와요.
 from budget_app.models import (
+    RecurringRule,
     Transaction,
     parse_tags,
     validate_amount,
     validate_category_name,
     validate_date,
+    validate_day,
     validate_month,
     validate_type,
 )
 # 창고지기 3명을 가져와요.
-from budget_app.storage import BudgetStore, CategoryStore, TransactionRepository
+from budget_app.storage import BudgetStore, CategoryStore, RecurringStore, TransactionRepository
 
 # import/export CSV 의 칸 이름(순서 고정)이에요. 미션에서 정한 최소 스키마예요.
 CSV_COLUMNS: list[str] = ["date", "type", "category", "amount", "memo", "tags"]
@@ -118,6 +122,8 @@ class BudgetService:
         self.categories = CategoryStore(data_dir)
         # 예산 창고지기를 불러요.
         self.budgets = BudgetStore(data_dir)
+        # 반복 규칙 창고지기를 불러요. (보너스)
+        self.recurring = RecurringStore(data_dir)
 
     # ---------------- 카테고리 ----------------
 
@@ -510,15 +516,102 @@ class BudgetService:
 
     # ---------------- 백업 (보너스) ----------------
 
-    # 저장 파일 3개를 "시각이 붙은 폴더"에 복사해요. 만든 폴더 위치를 돌려줘요.
+    # 저장 파일들(거래, 카테고리, 예산, 반복 규칙)을 "시각이 붙은 폴더"에 복사해요. 만든 폴더 위치를 돌려줘요.
     def backup(self) -> Path:
         # 지금 시각으로 폴더 이름을 만들어요. 예: data/backups/20261218-140501
         target = self.data_dir / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
         # 폴더를 만들어요.
         target.mkdir(parents=True, exist_ok=True)
-        # 저장 파일 3개를 하나씩,
-        for path in (self.transactions.path, self.categories.path, self.budgets.path):
+        # 저장 파일을 하나씩,
+        for path in (self.transactions.path, self.categories.path, self.budgets.path, self.recurring.path):
             # 백업 폴더로 복사해요. copy2 = 내용과 수정 시각까지 같이 복사.
             shutil.copy2(path, target / path.name)
         # 만든 폴더 위치를 돌려줘요.
         return target
+
+    # ---------------- 반복 내역 (보너스) ----------------
+
+    # 반복 규칙을 새로 등록해요. 예: 매달 25일 월급 3,000,000원
+    def add_recurring(
+        self, day: str | int, type_: str, category: str, amount: str | int, memo: str = "", tags: str = ""
+    ) -> RecurringRule:
+        # 검사를 통과한 값들로 새 규칙을 만들어요.
+        rule = RecurringRule(
+            id=self.recurring.next_id(),
+            day=validate_day(day),
+            type=validate_type(type_),
+            amount=validate_amount(amount),
+            category=self.require_category(category),
+            memo=memo.strip(),
+            tags=parse_tags(tags),
+        )
+        # 창고지기에게 저장을 부탁해요.
+        self.recurring.add(rule)
+        # 만든 규칙을 돌려줘요.
+        return rule
+
+    # 반복 규칙 목록을 돌려줘요.
+    def list_recurring(self) -> list[RecurringRule]:
+        # 창고지기에게 받아서 그대로 돌려줘요.
+        return self.recurring.list_all()
+
+    # 반복 규칙을 지워요. 없는 번호면 NotFoundError.
+    def remove_recurring(self, rule_id: str) -> None:
+        # 창고지기에게 지워 달라고 하고, 못 지웠으면 (없는 번호면),
+        if not self.recurring.remove(rule_id):
+            # 없는 데이터라고 알려요.
+            raise NotFoundError(f"없는 반복 규칙입니다: id={rule_id}", "recurring list 로 번호를 확인하세요. 예: RC-001")
+
+    # 그 달에 반복 거래를 자동으로 만들어요.
+    # 돌려주는 값 = (새로 만든 거래 목록, 이미 있어서 건너뛴 규칙 개수)
+    def apply_recurring(self, month: str) -> tuple[list[Transaction], int]:
+        # 월 모양을 검사해요.
+        month = validate_month(month)
+        # "2024-02" 를 연도 2024, 월 2 숫자로 나눠요.
+        year, mon = (int(part) for part in month.split("-"))
+        # 그 달이 며칠까지 있는지 알아내요. 예: 2024년 2월 → 29
+        last_day = calendar.monthrange(year, mon)[1]
+        # 이 달에 이미 만들어진 반복 거래의 꼬리표들을 모아요. (두 번 실행해도 중복으로 안 생기게)
+        # 반복 거래에는 "rc:RC-001" 같은 꼬리표를 붙여 둬서, 어느 규칙으로 만든 건지 알 수 있어요.
+        done = {
+            tag
+            for tx in self.transactions.iter_all()
+            if tx.date.startswith(month + "-")
+            for tag in tx.tags
+            if tag.startswith("rc:")
+        }
+        # 새로 만든 거래를 담을 목록이에요.
+        created: list[Transaction] = []
+        # 건너뛴 개수예요.
+        skipped = 0
+        # 다음 거래 번호 숫자예요.
+        next_number = int(self.transactions.next_id().split("-")[-1])
+        # 규칙을 하나씩 보면서,
+        for rule in self.recurring.list_all():
+            # 이 규칙의 꼬리표예요. 예: "rc:RC-001"
+            marker = f"rc:{rule.id}"
+            # 이번 달에 이미 만들었으면,
+            if marker in done:
+                # 건너뛰고 개수를 세요.
+                skipped += 1
+                continue
+            # 날짜를 정해요. 31일인데 그 달이 30일까지면 30일로 맞춰요.
+            day = min(rule.day, last_day)
+            # 규칙대로 새 거래를 만들어요.
+            created.append(
+                Transaction(
+                    id=f"TX-{next_number:06d}",
+                    type=rule.type,
+                    date=f"{month}-{day:02d}",
+                    amount=rule.amount,
+                    category=rule.category,
+                    memo=rule.memo,
+                    tags=[*rule.tags, marker],
+                )
+            )
+            # 다음 번호로 넘어가요.
+            next_number += 1
+        # 만든 거래들을 파일 끝에 한꺼번에 덧붙여요.
+        self.transactions.append_many(created)
+        # 결과를 돌려줘요.
+        return created, skipped

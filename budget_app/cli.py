@@ -22,7 +22,7 @@ from budget_app.errors import ValidationError
 # 표 그리기와 금액 쉼표 함수를 가져와요.
 from budget_app.formatter import format_transactions, money
 # 입력 검사 함수들을 가져와요. (대화형 입력에서 바로바로 검사하려고)
-from budget_app.models import validate_amount, validate_date, validate_type
+from budget_app.models import validate_amount, validate_date, validate_day, validate_type
 # 주방장을 가져와요.
 from budget_app.services import BudgetService
 
@@ -333,6 +333,78 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+# recurring add 명령: 반복 규칙을 대화형으로 등록해요. (보너스)
+@log_execution
+@handle_errors
+def cmd_recurring_add(args: argparse.Namespace) -> int:
+    # 주방장을 불러요.
+    service = make_service(args)
+    # 매달 며칠인지 물어봐요.
+    day = ask("매달 며칠(1~31): ", validate_day)
+    # 타입을 물어봐요.
+    type_ = ask("타입(income/expense): ", validate_type)
+    # 카테고리를 물어봐요.
+    category = ask(f"카테고리({', '.join(service.list_categories())}): ", service.require_category)
+    # 금액을 물어봐요.
+    amount = ask("금액(양수): ", validate_amount)
+    # 메모를 물어봐요.
+    memo = ask("메모(선택): ")
+    # 태그를 물어봐요.
+    tags = ask("태그(쉼표로 구분, 없으면 엔터): ")
+    # 주방장에게 규칙 등록을 부탁해요.
+    rule = service.add_recurring(day, type_, category, amount, memo, tags)
+    # 저장 완료를 보여 줘요.
+    print(f"[저장 완료] id={rule.id} (매달 {rule.day}일 {rule.category} {money(rule.amount)}원)")
+    # 성공을 돌려줘요.
+    return 0
+
+
+# recurring list 명령: 반복 규칙 목록을 보여 줘요.
+@log_execution
+@handle_errors
+def cmd_recurring_list(args: argparse.Namespace) -> int:
+    # 규칙 목록을 받아요.
+    rules = make_service(args).list_recurring()
+    # 하나도 없으면,
+    if not rules:
+        # 등록 방법을 알려 줘요.
+        print("반복 규칙이 없습니다. recurring add 로 등록해 보세요.")
+        return 0
+    # 규칙을 하나씩 보여 줘요.
+    for r in rules:
+        # 예: RC-001 | 매달 25일 | income | salary | 3,000,000원 | 월급
+        print(f"{r.id} | 매달 {r.day:>2}일 | {r.type:<7} | {r.category} | {money(r.amount)}원 | {r.memo}")
+    # 성공을 돌려줘요.
+    return 0
+
+
+# recurring remove 명령: 반복 규칙을 지워요.
+@log_execution
+@handle_errors
+def cmd_recurring_remove(args: argparse.Namespace) -> int:
+    # 주방장에게 삭제를 부탁해요.
+    make_service(args).remove_recurring(args.id)
+    # 삭제 완료를 보여 줘요. (이미 만들어진 거래는 그대로 남아요)
+    print(f"[삭제 완료] id={args.id} (이미 만들어진 거래는 그대로 남아요)")
+    # 성공을 돌려줘요.
+    return 0
+
+
+# recurring apply 명령: 그 달에 반복 거래를 자동으로 만들어요.
+@log_execution
+@handle_errors
+def cmd_recurring_apply(args: argparse.Namespace) -> int:
+    # 주방장에게 만들어 달라고 해요.
+    created, skipped = make_service(args).apply_recurring(args.month)
+    # 결과 개수를 보여 줘요.
+    print(f"[완료] {args.month} created={len(created)}, skipped={skipped} (이미 있음)")
+    # 새로 만든 게 있으면 표로 보여 줘요.
+    if created:
+        print(format_transactions(created))
+    # 성공을 돌려줘요.
+    return 0
+
+
 # ---------------- 명령어 설명서(파서) 만들기 ----------------
 
 
@@ -449,6 +521,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--from", dest="date_from", metavar="YYYY-MM-DD", help="시작 날짜")
     p.add_argument("--to", dest="date_to", metavar="YYYY-MM-DD", help="끝 날짜")
     p.set_defaults(handler=cmd_export)
+
+    # --- recurring (보너스: 반복 내역) ---
+    p = sub.add_parser("recurring", help="반복 내역 관리 (보너스: 월급, 월세 등)")
+    rsub = p.add_subparsers(dest="action", required=True, metavar="<action>")
+    # recurring add
+    rp = rsub.add_parser("add", parents=[common], help="반복 규칙 등록 (대화형)")
+    rp.set_defaults(handler=cmd_recurring_add)
+    # recurring list
+    rp = rsub.add_parser("list", parents=[common], help="반복 규칙 목록")
+    rp.set_defaults(handler=cmd_recurring_list)
+    # recurring remove
+    rp = rsub.add_parser("remove", parents=[common], help="반복 규칙 삭제")
+    rp.add_argument("--id", required=True, help="삭제할 규칙 id (예: RC-001)")
+    rp.set_defaults(handler=cmd_recurring_remove)
+    # recurring apply
+    rp = rsub.add_parser("apply", parents=[common], help="그 달의 반복 거래 자동 생성 (중복 생성 안 됨)")
+    rp.add_argument("--month", required=True, metavar="YYYY-MM", help="거래를 만들 달")
+    rp.set_defaults(handler=cmd_recurring_apply)
 
     # --- backup (보너스) ---
     p = sub.add_parser("backup", parents=[common], help="저장 파일 백업 (보너스)")

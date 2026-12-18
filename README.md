@@ -5,7 +5,7 @@ Python **표준 라이브러리만**으로 만든 파일 기반 콘솔 가계부
 
 - Python 3.10 이상 (`pip install` 필요 없음)
 - 저장 형식: **JSONL** (한 줄에 데이터 하나)
-- 저장 파일: 3개 (`transactions.jsonl`, `categories.jsonl`, `budgets.jsonl`)
+- 저장 파일: 필수 3개 (`transactions.jsonl`, `categories.jsonl`, `budgets.jsonl`) + 보너스 1개 (`recurring.jsonl`)
 
 ---
 
@@ -42,6 +42,7 @@ python -m budget_app budget set --help
 | `transactions.jsonl` | 거래 내역 | `{"id": "TX-000001", "type": "expense", "date": "2024-01-15", "amount": 15000, "category": "food", "memo": "점심", "tags": ["meal"]}` |
 | `categories.jsonl` | 카테고리 목록 | `{"name": "food"}` |
 | `budgets.jsonl` | 월 예산 | `{"month": "2024-01", "amount": 500000}` |
+| `recurring.jsonl` | 반복 규칙 (보너스) | `{"id": "RC-001", "day": 25, "type": "income", "amount": 3000000, "category": "salary", "memo": "월급", "tags": []}` |
 | `app.log` | 실행 기록 (데코레이터가 씀) | `2026-12-18 14:00:00 \| list \| OK \| 0.4ms` |
 | `backups/` | 백업 폴더 (`backup` 명령) | `backups/20261218-140501/` |
 
@@ -185,6 +186,41 @@ $ python -m budget_app export --out export.csv --from 2024-01-01 --to 2024-01-15
 `export` 는 `--month` 또는 `--from`/`--to` 중 하나 이상이 **꼭** 필요해요.
 `import` 에서 잘못된 줄은 건너뛰고, 몇 번째 줄이 왜 건너뛰어졌는지 알려 줘요.
 
+### recurring — 반복 내역 (보너스)
+
+월급, 월세처럼 매달 생기는 거래를 "규칙"으로 등록해 두고, 원하는 달에 한 번에 만들어요.
+
+```bash
+$ python -m budget_app recurring add
+매달 며칠(1~31): 25
+타입(income/expense): income
+카테고리(food, transport, rent, salary, etc): salary
+금액(양수): 3000000
+메모(선택): 월급
+태그(쉼표로 구분, 없으면 엔터):
+[저장 완료] id=RC-001 (매달 25일 salary 3,000,000원)
+
+$ python -m budget_app recurring list
+RC-001 | 매달 25일 | income  | salary | 3,000,000원 | 월급
+RC-002 | 매달 31일 | expense | rent | 500,000원 | 월세
+
+$ python -m budget_app recurring apply --month 2024-02
+[완료] 2024-02 created=2, skipped=0 (이미 있음)
+ID        | 날짜       | 타입    | 카테고리 |      금액 | 메모 | 태그
+----------+------------+---------+----------+-----------+------+---------------
+TX-000001 | 2024-02-25 | income  | salary   | 3,000,000 | 월급 | rc:RC-001
+TX-000002 | 2024-02-29 | expense | rent     |   500,000 | 월세 | rc:RC-002
+
+$ python -m budget_app recurring apply --month 2024-02
+[완료] 2024-02 created=0, skipped=2 (이미 있음)
+
+$ python -m budget_app recurring remove --id RC-002
+```
+
+- **31일 규칙**: 그 달에 31일이 없으면 마지막 날로 맞춰요. (2024년 2월 → 29일)
+- **중복 방지**: 자동으로 만든 거래에는 `rc:RC-001` 같은 태그가 붙어요. 같은 달에 `apply` 를 또 해도, 그 태그가 이미 있으면 건너뛰어요.
+- 규칙을 지워도 이미 만들어진 거래는 남아요.
+
 ### backup — 백업 (보너스)
 
 ```bash
@@ -230,7 +266,7 @@ budget_app/
 ├── cli.py         # [CLI 계층] 명령어/옵션 읽기, 대화형 질문, 결과 출력
 ├── services.py    # [서비스 계층] 가계부 규칙과 계산 (검색, 요약, 예산, import/export)
 ├── storage.py     # [저장소 계층] JSONL 파일 읽기/쓰기 (스트리밍, 원자적 교체)
-├── models.py      # [모델 계층] Transaction dataclass + 입력 검사
+├── models.py      # [모델 계층] Transaction, RecurringRule dataclass + 입력 검사
 ├── decorators.py  # 공통 관심사: 오류 처리, 실행 기록/시간 측정
 ├── formatter.py   # 표 출력 (한글 폭 맞춤)
 └── errors.py      # 우리 프로그램의 오류 종류 (원인 + 힌트 + 종료 코드)
@@ -243,7 +279,7 @@ budget_app/
 | 서비스 | 주방장 | 규칙과 계산 | 파일 직접 만지기, 화면 |
 | CLI | 안내 데스크 | 명령 읽기, 질문, 출력 | 계산, 파일 |
 
-사용한 클래스: `Transaction`, `TransactionRepository`, `CategoryStore`, `BudgetStore`, `BudgetService`, `MonthlySummary`, `ImportResult`, 오류 클래스들
+사용한 클래스: `Transaction`, `RecurringRule`, `TransactionRepository`, `CategoryStore`, `BudgetStore`, `RecurringStore`, `BudgetService`, `MonthlySummary`, `ImportResult`, 오류 클래스들
 
 ## 7. 설계 이유
 
@@ -255,7 +291,7 @@ budget_app/
 - `summary` 는 합계 숫자만 들고 다니면서 한 줄씩 더해요.
 
 ### 왜 데코레이터를 썼나요?
-명령이 13개인데, 명령마다 `try/except`(오류 처리)와 시간 재기 코드를 넣으면 같은 코드가 13번 반복돼요.
+명령이 17개인데, 명령마다 `try/except`(오류 처리)와 시간 재기 코드를 넣으면 같은 코드가 17번 반복돼요.
 `@handle_errors`, `@log_execution` 포장지를 씌우면 **명령 함수는 자기 일만** 하고, 공통 일은 한 곳에서 관리해요.
 오류 메시지 모양을 바꾸고 싶으면 `decorators.py` 한 곳만 고치면 돼요.
 
@@ -278,6 +314,6 @@ budget_app/
 | 과제 | 상태 | 위치 |
 | --- | --- | --- |
 | 백업 기능 | ✅ | `backup` 명령, `services.BudgetService.backup()` |
-| 반복 내역 기능 | ❌ (미구현) | |
+| 반복 내역 기능 | ✅ | `recurring add/list/remove/apply`, `services.BudgetService.apply_recurring()` |
 | 출력 포맷 테이블 정렬 | ✅ | `formatter.py` (한글 2칸 폭 계산) |
 | 저장 원자성 강화 | ✅ | `storage.atomic_write_lines()` |
