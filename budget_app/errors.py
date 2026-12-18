@@ -34,3 +34,10 @@ class NotFoundError(AppError):
 class StorageError(AppError):
     # 파일 문제는 종료 번호 4예요.
     exit_code = 4
+
+
+# 두 곳에서 동시에 같은 파일을 고치려다 부딪쳤을 때 쓰는 오류예요. (동시 수정 충돌)
+# 비유: 친구와 같은 공책에 동시에 쓰려고 하면, 한 명은 기다리거나 다시 써야 해요.
+class ConflictError(AppError):
+    # 충돌은 종료 번호 5예요.
+    exit_code = 5

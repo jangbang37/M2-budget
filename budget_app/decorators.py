@@ -2,9 +2,10 @@
 # 데코레이터 = 함수에 씌우는 "포장지". 함수 내용은 그대로 두고, 앞뒤에 공통 일을 붙여 줘요.
 # 비유: 선물(함수)마다 포장지(데코레이터)를 씌우면, 선물마다 리본을 따로 묶을 필요가 없어요.
 #
-# 여기서 만든 포장지 2개:
+# 여기서 만든 포장지 3개:
 #   1) handle_errors  : 오류가 나면 무서운 영어 대신 "[오류] 원인 + [힌트]"로 보여 주고 종료 번호를 돌려줘요.
 #   2) log_execution  : 어떤 명령을 언제 실행했고, 몇 초 걸렸고, 성공했는지 app.log 파일에 적어요.
+#   3) with_data_lock : 파일을 바꾸는 동안 데이터 폴더를 잠가서, 동시에 두 곳에서 고치지 못하게 해요.
 # 명령마다 try/except 나 시간 재기 코드를 반복해서 쓰지 않아도 돼요. → 코드가 짧고 깔끔해져요.
 
 # 파이썬 3.10에서도 최신 타입 힌트를 쓰게 해 주는 줄이에요.
@@ -24,6 +25,8 @@ from datetime import datetime
 from collections.abc import Callable
 # Path = 파일 위치를 다루는 도구예요.
 from pathlib import Path
+# Any = 아무 종류나, TypeVar = "들어온 함수와 같은 모양"을 나타내는 타입 힌트예요.
+from typing import Any, TypeVar
 
 # 우리가 만든 오류 종류를 가져와요.
 from budget_app.errors import AppError
@@ -126,3 +129,23 @@ def log_execution(func: Handler) -> Handler:
 
     # 포장된 함수를 돌려줘요.
     return wrapper
+
+
+# 세 번째 포장지: 데이터 잠금 데코레이터 (동시 수정 충돌 막기)
+# 파일을 "바꾸는" 서비스 함수에 씌워요. 함수가 도는 동안 data/.lock 으로 문을 잠가요.
+# 그래서 터미널 두 개에서 동시에 delete 와 update 를 해도, 한쪽이 끝날 때까지 다른 쪽은 기다려요.
+# self.lock 이 있는 객체(BudgetService)의 함수에만 쓸 수 있어요.
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+def with_data_lock(func: F) -> F:
+    # 원래 함수 이름을 지켜요.
+    @functools.wraps(func)
+    # 포장된 새 함수예요. self = 그 서비스 객체.
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        # 서비스가 가진 잠금 장치로 문을 잠그고, 원래 함수를 실행해요. 끝나면 자동으로 풀려요.
+        with self.lock:
+            return func(self, *args, **kwargs)
+
+    # 포장된 함수를 돌려줘요. (타입 힌트상 원래 함수와 같은 모양이라고 알려 줘요)
+    return wrapper  # type: ignore[return-value]

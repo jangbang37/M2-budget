@@ -16,6 +16,8 @@ import json
 import os
 # tempfile = 잠깐 쓰고 버릴 "임시 파일"을 만들어 주는 도구예요.
 import tempfile
+# time = 잠금이 풀릴 때까지 잠깐 기다리거나, 잠금 파일이 얼마나 오래됐는지 잴 때 써요.
+import time
 # Iterator = "하나씩 꺼내 주는 것"이라는 타입 힌트. Callable = "함수"라는 타입 힌트.
 from collections.abc import Callable, Iterable, Iterator
 # Path = 파일 위치(주소)를 편하게 다루는 도구예요.
@@ -24,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 # 파일이 깨졌을 때 쓸 오류를 가져와요.
-from budget_app.errors import StorageError
+from budget_app.errors import ConflictError, StorageError
 # 거래 틀(Transaction)을 가져와요.
 from budget_app.models import RecurringRule, Transaction
 
@@ -38,7 +40,8 @@ DEFAULT_CATEGORIES: tuple[str, ...] = ("food", "transport", "rent", "salary", "e
 # 파일 내용을 "안전하게" 통째로 바꾸는 함수예요. (원자적 교체)
 # 원자적 = "다 되거나, 하나도 안 되거나". 중간에 컴퓨터가 꺼져도 반쯤 망가진 파일이 안 생겨요.
 # 방법: ① 임시 파일에 새 내용을 다 쓰고 ② 다 쓰면 원래 파일과 "이름만 바꿔치기" 해요.
-def atomic_write_lines(path: Path, lines: Iterable[str]) -> None:
+# before_replace = 바꿔치기 "바로 직전"에 한 번 더 확인할 일이 있으면 넣는 함수예요. (충돌 검사용)
+def atomic_write_lines(path: Path, lines: Iterable[str], before_replace: Callable[[], None] | None = None) -> None:
     # 원래 파일과 같은 폴더에 임시 파일을 만들어요. (같은 폴더여야 이름 바꾸기가 한 번에 돼요)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     # 한번 해 볼게요.
@@ -53,6 +56,9 @@ def atomic_write_lines(path: Path, lines: Iterable[str]) -> None:
             tmp.flush()
             # 디스크(저장 장치)에 진짜로 기록될 때까지 기다려요.
             os.fsync(tmp.fileno())
+        # 바꿔치기 직전 확인할 일이 있으면 해요. 문제가 있으면 여기서 오류가 나고, 원래 파일은 그대로예요.
+        if before_replace is not None:
+            before_replace()
         # 다 썼으면 임시 파일 이름을 원래 이름으로 바꿔요. 이 순간 한 번에 교체돼요.
         os.replace(tmp_name, path)
     # 중간에 어떤 문제라도 생기면,
@@ -97,6 +103,110 @@ def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
 def to_jsonl_line(data: dict[str, Any]) -> str:
     # 사전을 글자로 바꿔 돌려줘요.
     return json.dumps(data, ensure_ascii=False)
+
+
+# 파일의 "버전 도장"을 만들어요. (마지막 수정 시각, 파일 크기) 두 숫자 묶음이에요.
+# 누가 파일을 고치면 이 도장이 바뀌어요. 그래서 "내가 읽은 뒤에 누가 고쳤는지" 알 수 있어요.
+FileVersion = tuple[int, int]
+
+
+# 파일의 지금 버전 도장을 돌려줘요. 파일이 없으면 (0, 0).
+def file_version(path: Path) -> FileVersion:
+    # 파일 정보를 읽어 볼게요.
+    try:
+        # stat = 파일의 크기, 수정 시각 같은 정보를 알려 줘요.
+        info = path.stat()
+    # 파일이 없으면,
+    except FileNotFoundError:
+        # 빈 도장을 돌려줘요.
+        return (0, 0)
+    # (수정 시각을 10억분의 1초 단위로, 크기를 바이트로) 묶어서 돌려줘요.
+    return (info.st_mtime_ns, info.st_size)
+
+
+# 데이터 폴더 "잠금 장치"예요. (동시 수정 충돌 막기)
+# 비유: 화장실 문의 "사용 중" 표시. 누가 쓰는 동안 다른 사람은 기다려요.
+# 방법: data/.lock 파일이 있으면 "사용 중", 없으면 "비어 있음".
+#       os.O_EXCL = "파일이 없을 때만 만들어 줘" → 두 프로그램이 동시에 만들려 해도 딱 하나만 성공해요.
+class DataLock:
+    """데이터 폴더에 한 번에 한 프로그램만 쓰게 해 주는 잠금 장치예요."""
+
+    # 잠금 장치를 만들 때 데이터 폴더, 최대 기다릴 시간(초), 버려진 잠금으로 볼 시간(초)을 받아요.
+    def __init__(self, data_dir: Path, timeout: float = 5.0, stale_after: float = 60.0) -> None:
+        # 잠금 파일 위치예요. 예: data/.lock
+        self.path: Path = data_dir / ".lock"
+        # 최대 몇 초까지 기다릴지예요.
+        self.timeout = timeout
+        # 몇 초 넘게 남은 잠금은 "프로그램이 갑자기 꺼져서 버려진 잠금"으로 봐요.
+        self.stale_after = stale_after
+        # 내가 잠금을 몇 겹 걸었는지 세요. (같은 프로그램 안에서 겹쳐 걸어도 괜찮게)
+        self._depth = 0
+
+    # with DataLock(...): 으로 들어갈 때 실행돼요. → 잠금 걸기
+    def __enter__(self) -> "DataLock":
+        # 이미 내가 잠갔으면 겹 수만 올려요.
+        if self._depth == 0:
+            # 처음이면 진짜로 잠가요.
+            self._acquire()
+        # 겹 수를 하나 올려요.
+        self._depth += 1
+        # 자기 자신을 돌려줘요.
+        return self
+
+    # with 블록을 나갈 때 실행돼요. (오류가 나도 실행돼요) → 잠금 풀기
+    def __exit__(self, *exc: object) -> None:
+        # 겹 수를 하나 내려요.
+        self._depth -= 1
+        # 마지막 겹이면,
+        if self._depth == 0:
+            # 잠금 파일을 지워요. 이미 없어도 괜찮아요(missing_ok).
+            self.path.unlink(missing_ok=True)
+
+    # 실제로 잠금을 거는 함수예요. 다른 프로그램이 쓰는 중이면 timeout 초까지 기다려요.
+    def _acquire(self) -> None:
+        # 언제까지 기다릴지 정해요. (지금 시각 + timeout)
+        deadline = time.monotonic() + self.timeout
+        # 잠글 때까지 반복해요.
+        while True:
+            # 잠금 파일을 "없을 때만" 만들어 볼게요.
+            try:
+                # O_CREAT = 만들기, O_EXCL = 이미 있으면 실패, O_WRONLY = 쓰기 전용
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            # 이미 잠금 파일이 있으면 (= 다른 프로그램이 쓰는 중),
+            except FileExistsError:
+                # 버려진 잠금인지 확인해요. 너무 오래됐으면 지우고 다시 시도해요.
+                if self._is_stale():
+                    self.path.unlink(missing_ok=True)
+                    continue
+                # 기다릴 시간이 지났으면,
+                if time.monotonic() >= deadline:
+                    # 충돌 오류를 던져요.
+                    raise ConflictError(
+                        "다른 곳에서 가계부를 고치고 있어서 저장하지 못했습니다. (동시 수정 충돌)",
+                        "다른 터미널의 명령이 끝난 뒤 다시 실행하세요. "
+                        f"아무것도 실행 중이 아니면 {self.path} 파일을 지우세요.",
+                    ) from None
+                # 0.1초 쉬었다가 다시 시도해요.
+                time.sleep(0.1)
+                continue
+            # 잠금 파일이 만들어졌으면, 누가 잠갔는지(프로세스 번호) 적어 두고 닫아요.
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(f"pid={os.getpid()}\n")
+            # 잠금 성공! 끝내요.
+            return
+
+    # 잠금 파일이 stale_after 초보다 오래됐는지 확인해요.
+    def _is_stale(self) -> bool:
+        # 파일 나이를 재 볼게요.
+        try:
+            # 지금 시각 - 파일 만든 시각 = 나이
+            age = time.time() - self.path.stat().st_mtime
+        # 그 사이에 파일이 사라졌으면,
+        except FileNotFoundError:
+            # 버려진 건 아니에요. (다시 잠그기를 시도하면 돼요)
+            return False
+        # 나이가 기준보다 많으면 버려진 잠금이에요.
+        return age > self.stale_after
 
 
 # ---------------- 거래 저장소 ----------------
@@ -162,10 +272,31 @@ class TransactionRepository:
         # 가장 큰 번호 + 1 을 6자리로 맞춰서 돌려줘요. 예: 12 → "TX-000012"
         return f"TX-{biggest + 1:06d}"
 
+    # 지금 거래 파일의 버전 도장을 돌려줘요.
+    def version(self) -> FileVersion:
+        # 공통 도우미에게 부탁해요.
+        return file_version(self.path)
+
     # 파일 전체를 한 줄씩 읽으면서 고쳐 쓰는 함수예요. (수정, 삭제에 같이 써요)
     # change 함수가 거래를 받아서: 그대로 돌려주면 유지, 바뀐 걸 돌려주면 수정, None 이면 삭제.
+    # expected_version = "내가 읽었을 때의 버전 도장". 주면, 그 뒤에 누가 고쳤는지 검사해요.
     # 돌려주는 값 = 바뀌거나 지워진 거래 개수.
-    def rewrite(self, change: Callable[[Transaction], Transaction | None]) -> int:
+    def rewrite(
+        self, change: Callable[[Transaction], Transaction | None], expected_version: FileVersion | None = None
+    ) -> int:
+        # 기준 도장을 정해요. 따로 안 받았으면 "지금(다시 쓰기 시작할 때)" 도장을 기준으로 해요.
+        start_version = expected_version if expected_version is not None else self.version()
+
+        # 바꿔치기 직전에 "그 사이 누가 파일을 고쳤는지" 확인하는 안쪽 함수예요. (낙관적 충돌 검사)
+        def check_conflict() -> None:
+            # 도장이 기준과 다르면 = 누가 그 사이에 파일을 고친 거예요.
+            if self.version() != start_version:
+                # 덮어쓰면 그 사람의 수정이 사라지니까, 멈추고 충돌을 알려요.
+                raise ConflictError(
+                    "내가 읽은 뒤에 다른 곳에서 거래 파일이 바뀌어서 저장을 멈췄습니다. (동시 수정 충돌)",
+                    "아무것도 바뀌지 않았어요. list 로 최신 내용을 확인한 뒤 같은 명령을 다시 실행하세요.",
+                )
+
         # 바뀐 개수를 세는 상자예요. 리스트에 담는 이유: 안쪽 함수에서도 숫자를 바꿀 수 있게.
         changed = [0]
 
@@ -188,8 +319,8 @@ class TransactionRepository:
                 # 새 파일에 한 줄 써요.
                 yield to_jsonl_line(result.to_dict())
 
-        # 임시 파일에 다 쓴 뒤 한 번에 바꿔치기해요. (원자적 교체)
-        atomic_write_lines(self.path, new_lines())
+        # 임시 파일에 다 쓴 뒤, 충돌 검사를 하고, 한 번에 바꿔치기해요. (원자적 교체)
+        atomic_write_lines(self.path, new_lines(), before_replace=check_conflict)
         # 바뀐 개수를 돌려줘요.
         return changed[0]
 

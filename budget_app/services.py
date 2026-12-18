@@ -25,6 +25,8 @@ from datetime import datetime
 # Path = 파일 위치를 다루는 도구예요.
 from pathlib import Path
 
+# 파일을 바꾸는 함수에 씌울 잠금 포장지를 가져와요.
+from budget_app.decorators import with_data_lock
 # 우리가 만든 오류들을 가져와요.
 from budget_app.errors import NotFoundError, ValidationError
 # 거래 틀과 검사 함수들을 가져와요.
@@ -40,7 +42,7 @@ from budget_app.models import (
     validate_type,
 )
 # 창고지기 3명을 가져와요.
-from budget_app.storage import BudgetStore, CategoryStore, RecurringStore, TransactionRepository
+from budget_app.storage import BudgetStore, CategoryStore, DataLock, RecurringStore, TransactionRepository
 
 # import/export CSV 의 칸 이름(순서 고정)이에요. 미션에서 정한 최소 스키마예요.
 CSV_COLUMNS: list[str] = ["date", "type", "category", "amount", "memo", "tags"]
@@ -116,6 +118,8 @@ class BudgetService:
         self.data_dir = data_dir
         # 폴더가 없으면 만들어요. parents=True: 중간 폴더도 같이. exist_ok=True: 이미 있어도 괜찮아요.
         data_dir.mkdir(parents=True, exist_ok=True)
+        # 데이터 폴더 잠금 장치예요. 파일을 바꾸는 함수(@with_data_lock)들이 같이 써요.
+        self.lock = DataLock(data_dir)
         # 거래 창고지기를 불러요.
         self.transactions = TransactionRepository(data_dir)
         # 카테고리 창고지기를 불러요.
@@ -147,6 +151,7 @@ class BudgetService:
         return self.categories.list_all()
 
     # 카테고리를 추가해요.
+    @with_data_lock
     def add_category(self, name: str) -> str:
         # 이름을 검사해요.
         name = validate_category_name(name)
@@ -161,6 +166,7 @@ class BudgetService:
 
     # 카테고리를 지워요. 사용 중이면 replace(대체 카테고리)가 있어야 지울 수 있어요.
     # 돌려주는 값 = 대체 카테고리로 옮긴 거래 개수.
+    @with_data_lock
     def remove_category(self, name: str, replace_with: str | None = None) -> int:
         # 이름을 검사해요.
         name = validate_category_name(name)
@@ -200,6 +206,7 @@ class BudgetService:
     # ---------------- 거래 추가 / 조회 ----------------
 
     # 새 거래를 추가하고, 만들어진 거래를 돌려줘요.
+    @with_data_lock
     def add_transaction(
         self, date: str, type_: str, category: str, amount: str | int, memo: str = "", tags: str = ""
     ) -> Transaction:
@@ -303,6 +310,7 @@ class BudgetService:
         raise NotFoundError(f"없는 데이터입니다: id={tx_id}", "list 명령으로 id 를 확인하세요. 예: TX-000001")
 
     # 거래를 수정해요. 바꿀 칸만 값을 주고, 안 바꿀 칸은 None 으로 둬요. (미션의 "안 A: 옵션 기반")
+    @with_data_lock
     def update_transaction(
         self,
         tx_id: str,
@@ -317,6 +325,8 @@ class BudgetService:
         if all(v is None for v in (date, type_, category, amount, memo, tags)):
             # 무엇을 바꿀지 알려 달라고 해요.
             raise ValidationError("바꿀 항목이 없습니다.", "예: update --id TX-000001 --amount 20000 --memo 저녁")
+        # 읽기 전에 파일의 버전 도장을 찍어 둬요. (나중에 그 사이 누가 고쳤는지 비교하려고)
+        version = self.transactions.version()
         # 원래 거래를 찾아요. 없으면 여기서 NotFoundError 가 나요.
         old = self.find(tx_id)
         # 값이 들어온 칸만 검사해서 바꾼 새 거래를 만들어요. 안 들어온 칸은 원래 값 그대로예요.
@@ -330,22 +340,28 @@ class BudgetService:
             tags=parse_tags(tags) if tags is not None else old.tags,
         )
         # 파일을 다시 쓰면서 id 가 같은 줄만 새 거래로 바꿔요. (임시 파일 → 원자적 교체)
-        self.transactions.rewrite(lambda tx: new if tx.id == tx_id else tx)
+        # 도장이 달라졌으면(누가 그 사이 고쳤으면) 저장하지 않고 ConflictError 가 나요.
+        self.transactions.rewrite(lambda tx: new if tx.id == tx_id else tx, expected_version=version)
         # 바뀐 거래를 돌려줘요.
         return new
 
     # 거래를 지워요. 지운 거래를 돌려줘요.
+    @with_data_lock
     def delete_transaction(self, tx_id: str) -> Transaction:
+        # 읽기 전에 파일의 버전 도장을 찍어 둬요.
+        version = self.transactions.version()
         # 먼저 있는지 찾아요. 없으면 여기서 NotFoundError 가 나요.
         target = self.find(tx_id)
         # 파일을 다시 쓰면서 id 가 같은 줄만 빼요. (None = 삭제)
-        self.transactions.rewrite(lambda tx: None if tx.id == tx_id else tx)
+        # 도장이 달라졌으면(누가 그 사이 고쳤으면) 지우지 않고 ConflictError 가 나요.
+        self.transactions.rewrite(lambda tx: None if tx.id == tx_id else tx, expected_version=version)
         # 지운 거래를 돌려줘요.
         return target
 
     # ---------------- 요약 / 예산 ----------------
 
     # 월 예산을 저장해요.
+    @with_data_lock
     def set_budget(self, month: str, amount: str | int) -> tuple[str, int]:
         # 월 모양을 검사해요.
         month = validate_month(month)
@@ -397,6 +413,7 @@ class BudgetService:
     # ---------------- 가져오기 / 내보내기 ----------------
 
     # CSV 파일에서 거래를 한꺼번에 가져와요.
+    @with_data_lock
     def import_csv(self, csv_path: Path) -> ImportResult:
         # 파일이 없으면,
         if not csv_path.exists():
@@ -517,6 +534,7 @@ class BudgetService:
     # ---------------- 백업 (보너스) ----------------
 
     # 저장 파일들(거래, 카테고리, 예산, 반복 규칙)을 "시각이 붙은 폴더"에 복사해요. 만든 폴더 위치를 돌려줘요.
+    @with_data_lock
     def backup(self) -> Path:
         # 지금 시각으로 폴더 이름을 만들어요. 예: data/backups/20261218-140501
         target = self.data_dir / "backups" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -532,6 +550,7 @@ class BudgetService:
     # ---------------- 반복 내역 (보너스) ----------------
 
     # 반복 규칙을 새로 등록해요. 예: 매달 25일 월급 3,000,000원
+    @with_data_lock
     def add_recurring(
         self, day: str | int, type_: str, category: str, amount: str | int, memo: str = "", tags: str = ""
     ) -> RecurringRule:
@@ -556,6 +575,7 @@ class BudgetService:
         return self.recurring.list_all()
 
     # 반복 규칙을 지워요. 없는 번호면 NotFoundError.
+    @with_data_lock
     def remove_recurring(self, rule_id: str) -> None:
         # 창고지기에게 지워 달라고 하고, 못 지웠으면 (없는 번호면),
         if not self.recurring.remove(rule_id):
@@ -564,6 +584,7 @@ class BudgetService:
 
     # 그 달에 반복 거래를 자동으로 만들어요.
     # 돌려주는 값 = (새로 만든 거래 목록, 이미 있어서 건너뛴 규칙 개수)
+    @with_data_lock
     def apply_recurring(self, month: str) -> tuple[list[Transaction], int]:
         # 월 모양을 검사해요.
         month = validate_month(month)
