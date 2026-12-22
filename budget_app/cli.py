@@ -22,7 +22,13 @@ from budget_app.errors import ValidationError
 # 표 그리기와 금액 쉼표 함수를 가져와요.
 from budget_app.formatter import format_transactions, money
 # 입력 검사 함수들을 가져와요. (대화형 입력에서 바로바로 검사하려고)
-from budget_app.models import validate_amount, validate_date, validate_day, validate_type
+from budget_app.models import (
+    validate_amount,
+    validate_category_name,
+    validate_date,
+    validate_day,
+    validate_type,
+)
 # 주방장을 가져와요.
 from budget_app.services import BudgetService
 
@@ -58,6 +64,39 @@ def ask(question: str, check: Callable[[str], object] | None = None) -> str:
                 print(f"[힌트] {e.hint}")
 
 
+# 카테고리를 물어봐요. 등록된 카테고리면 바로 통과!
+# 없는 카테고리면 "없다"고 안내하고, 새로 등록할지(y/n) 물어봐요. (미션: 안내 후 재입력/등록 유도)
+#   y → 새 카테고리로 등록하고 그 카테고리를 써요.
+#   n → 등록된 목록에서 다시 고르라고 하고 다시 물어봐요.
+# 오타인지 아닌지는 프로그램이 알 수 없어서, 등록할지 말지는 사용자가 직접 정해요.
+def ask_category(service: BudgetService) -> str:
+    # 올바른 카테고리가 정해질 때까지 계속 반복해요.
+    while True:
+        # 등록된 카테고리 목록을 보여 주면서 물어봐요.
+        answer = input(f"카테고리({', '.join(service.list_categories())}): ")
+        # 이름 모양부터 검사해요. (비어 있거나 쉼표가 있으면 다시 물어봐요)
+        try:
+            name = validate_category_name(answer)
+        except ValidationError as e:
+            print(f"[오류] {e.message}")
+            if e.hint:
+                print(f"[힌트] {e.hint}")
+            continue
+        # 등록된 카테고리면 그대로 써요.
+        if name in service.list_categories():
+            return name
+        # 없는 카테고리면 안내하고 등록할지 물어봐요.
+        print(f"[안내] '{name}' 카테고리는 아직 없습니다.")
+        yes_no = input(f"'{name}'을(를) 새 카테고리로 등록할까요? (y/n): ").strip().lower()
+        # y 면 등록하고, 그 카테고리를 써요.
+        if yes_no == "y":
+            added = service.add_category(name)
+            print(f"[저장 완료] category={added}")
+            return added
+        # 아니면 목록에서 다시 고르라고 안내해요.
+        print("[힌트] 위 목록에서 골라 다시 입력하세요.")
+
+
 # 데이터 폴더 위치로 주방장을 만들어 줘요.
 def make_service(args: argparse.Namespace) -> BudgetService:
     # 옵션으로 받은 폴더 위치를 Path 로 바꿔서 주방장에게 넘겨요.
@@ -81,8 +120,8 @@ def cmd_add(args: argparse.Namespace) -> int:
     date = ask("날짜(YYYY-MM-DD): ", validate_date)
     # 타입을 물어봐요.
     type_ = ask("타입(income/expense): ", validate_type)
-    # 카테고리를 물어봐요. 등록된 카테고리인지 주방장이 검사해요.
-    category = ask(f"카테고리({', '.join(service.list_categories())}): ", service.require_category)
+    # 카테고리를 물어봐요. 없으면 새로 등록할지 물어봐요.
+    category = ask_category(service)
     # 금액을 물어봐요.
     amount = ask("금액(양수): ", validate_amount)
     # 메모를 물어봐요. 안 써도 돼요.
@@ -344,7 +383,7 @@ def cmd_recurring_add(args: argparse.Namespace) -> int:
     # 타입을 물어봐요.
     type_ = ask("타입(income/expense): ", validate_type)
     # 카테고리를 물어봐요.
-    category = ask(f"카테고리({', '.join(service.list_categories())}): ", service.require_category)
+    category = ask_category(service)
     # 금액을 물어봐요.
     amount = ask("금액(양수): ", validate_amount)
     # 메모를 물어봐요.
