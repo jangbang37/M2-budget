@@ -413,16 +413,20 @@ def cmd_recurring_apply(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     # 모든 명령에 공통으로 붙일 옵션(--data-dir)을 담은 "공통 부품"이에요. add_help=False: 도움말은 따로.
     common = argparse.ArgumentParser(add_help=False)
+    # -help: 미션 규칙(옵션은 - 하나)에 맞춘 도움말 옵션이에요. (-h, --help 도 그대로 돼요)
+    common.add_argument("-help", action="help", help="도움말 보기")
     # --data-dir 옵션: 데이터 폴더 위치를 바꿀 수 있어요.
-    common.add_argument("--data-dir", default=DEFAULT_DATA_DIR, help="저장 폴더 위치 (기본: ./data)")
+    common.add_argument("-data-dir", "--data-dir", default=DEFAULT_DATA_DIR, help="저장 폴더 위치 (기본: ./data)")
 
     # 가장 바깥 파서예요. prog = 도움말에 보일 프로그램 이름.
     parser = argparse.ArgumentParser(
         prog="python -m budget_app",
         description="파일 기반 콘솔 가계부 (나만의 용돈기입장)",
     )
+    # -help 로도 도움말을 볼 수 있게 해요.
+    parser.add_argument("-help", action="help", help="도움말 보기")
     # --version 을 치면 버전을 보여 줘요.
-    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument("-version", "--version", action="version", version=f"%(prog)s {__version__}")
     # 명령(add, list ...)을 담을 칸을 만들어요. required=True: 명령을 꼭 써야 해요.
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
@@ -434,33 +438,33 @@ def build_parser() -> argparse.ArgumentParser:
     # --- list ---
     p = sub.add_parser("list", parents=[common], help="최신순 거래 목록")
     # --limit: 몇 개 보여 줄지. type=int: 숫자로 받아요. 기본 10개.
-    p.add_argument("--limit", type=int, default=10, help="보여 줄 개수 (기본: 10)")
+    p.add_argument("-limit", "--limit", type=int, default=10, help="보여 줄 개수 (기본: 10)")
     p.set_defaults(handler=cmd_list)
 
     # --- search ---
     p = sub.add_parser("search", parents=[common], help="조건으로 거래 검색 (최신순)")
     # --from: 시작 날짜. dest = 코드 안에서 부를 이름 (from 은 파이썬 예약어라 다른 이름을 써요).
-    p.add_argument("--from", dest="date_from", metavar="YYYY-MM-DD", help="시작 날짜 (포함)")
+    p.add_argument("-from", "--from", dest="date_from", metavar="YYYY-MM-DD", help="시작 날짜 (포함)")
     # --to: 끝 날짜.
-    p.add_argument("--to", dest="date_to", metavar="YYYY-MM-DD", help="끝 날짜 (포함)")
+    p.add_argument("-to", "--to", dest="date_to", metavar="YYYY-MM-DD", help="끝 날짜 (포함)")
     # --category: 카테고리.
-    p.add_argument("--category", help="카테고리")
+    p.add_argument("-category", "--category", help="카테고리")
     # --type: income 또는 expense.
-    p.add_argument("--type", help="income 또는 expense")
+    p.add_argument("-type", "--type", help="income 또는 expense")
     # --q: 메모에서 찾을 글자.
-    p.add_argument("--q", help="메모 키워드")
+    p.add_argument("-q", "--q", help="메모 키워드")
     # --tag: 태그.
-    p.add_argument("--tag", help="태그")
+    p.add_argument("-tag", "--tag", help="태그")
     # --limit: 최대 개수. 안 주면 전부.
-    p.add_argument("--limit", type=int, default=None, help="최대 개수 (기본: 전부)")
+    p.add_argument("-limit", "--limit", type=int, default=None, help="최대 개수 (기본: 전부)")
     p.set_defaults(handler=cmd_search)
 
     # --- summary ---
     p = sub.add_parser("summary", parents=[common], help="월별 요약 + 예산 사용률")
     # --month: 꼭 필요해요 (required=True).
-    p.add_argument("--month", required=True, metavar="YYYY-MM", help="요약할 달")
+    p.add_argument("-month", "--month", required=True, metavar="YYYY-MM", help="요약할 달")
     # --top: 지출 TOP 몇 개. 기본 3개.
-    p.add_argument("--top", type=int, default=3, help="카테고리별 지출 TOP N (기본: 3)")
+    p.add_argument("-top", "--top", type=int, default=3, help="카테고리별 지출 TOP N (기본: 3)")
     p.set_defaults(handler=cmd_summary)
 
     # --- budget (set / show) ---
@@ -469,12 +473,12 @@ def build_parser() -> argparse.ArgumentParser:
     bsub = p.add_subparsers(dest="action", required=True, metavar="<action>")
     # budget set
     bp = bsub.add_parser("set", parents=[common], help="월 예산 저장")
-    bp.add_argument("--month", required=True, metavar="YYYY-MM", help="예산을 정할 달")
-    bp.add_argument("--amount", required=True, help="예산 금액 (양수)")
+    bp.add_argument("-month", "--month", required=True, metavar="YYYY-MM", help="예산을 정할 달")
+    bp.add_argument("-amount", "--amount", required=True, help="예산 금액 (양수)")
     bp.set_defaults(handler=cmd_budget_set)
     # budget show
     bp = bsub.add_parser("show", parents=[common], help="월 예산 조회")
-    bp.add_argument("--month", required=True, metavar="YYYY-MM", help="조회할 달")
+    bp.add_argument("-month", "--month", required=True, metavar="YYYY-MM", help="조회할 달")
     bp.set_defaults(handler=cmd_budget_show)
 
     # --- category (add / list / remove) ---
@@ -482,44 +486,44 @@ def build_parser() -> argparse.ArgumentParser:
     csub = p.add_subparsers(dest="action", required=True, metavar="<action>")
     # category add
     cp = csub.add_parser("add", parents=[common], help="카테고리 추가 (--name 없으면 대화형)")
-    cp.add_argument("--name", help="카테고리 이름")
+    cp.add_argument("-name", "--name", help="카테고리 이름")
     cp.set_defaults(handler=cmd_category_add)
     # category list
     cp = csub.add_parser("list", parents=[common], help="카테고리 목록")
     cp.set_defaults(handler=cmd_category_list)
     # category remove
     cp = csub.add_parser("remove", parents=[common], help="카테고리 삭제 (사용 중이면 --replace 필요)")
-    cp.add_argument("--name", help="삭제할 카테고리 이름")
-    cp.add_argument("--replace", help="사용 중인 거래를 옮길 대체 카테고리")
+    cp.add_argument("-name", "--name", help="삭제할 카테고리 이름")
+    cp.add_argument("-replace", "--replace", help="사용 중인 거래를 옮길 대체 카테고리")
     cp.set_defaults(handler=cmd_category_remove)
 
     # --- update (옵션 방식으로 고정) ---
     p = sub.add_parser("update", parents=[common], help="거래 수정 (옵션 방식: 바꿀 칸만 지정)")
-    p.add_argument("--id", required=True, help="수정할 거래 id (예: TX-000001)")
-    p.add_argument("--date", metavar="YYYY-MM-DD", help="새 날짜")
-    p.add_argument("--type", help="새 타입 (income/expense)")
-    p.add_argument("--category", help="새 카테고리")
-    p.add_argument("--amount", help="새 금액")
-    p.add_argument("--memo", help="새 메모 (지우려면 --memo \"\")")
-    p.add_argument("--tags", help="새 태그 (쉼표 구분, 지우려면 --tags \"\")")
+    p.add_argument("-id", "--id", required=True, help="수정할 거래 id (예: TX-000001)")
+    p.add_argument("-date", "--date", metavar="YYYY-MM-DD", help="새 날짜")
+    p.add_argument("-type", "--type", help="새 타입 (income/expense)")
+    p.add_argument("-category", "--category", help="새 카테고리")
+    p.add_argument("-amount", "--amount", help="새 금액")
+    p.add_argument("-memo", "--memo", help="새 메모 (지우려면 --memo \"\")")
+    p.add_argument("-tags", "--tags", help="새 태그 (쉼표 구분, 지우려면 --tags \"\")")
     p.set_defaults(handler=cmd_update)
 
     # --- delete ---
     p = sub.add_parser("delete", parents=[common], help="거래 삭제")
-    p.add_argument("--id", required=True, help="삭제할 거래 id")
+    p.add_argument("-id", "--id", required=True, help="삭제할 거래 id")
     p.set_defaults(handler=cmd_delete)
 
     # --- import ---
     p = sub.add_parser("import", parents=[common], help="CSV 에서 거래 가져오기")
-    p.add_argument("--from", dest="source", required=True, metavar="CSV", help="가져올 CSV 파일")
+    p.add_argument("-from", "--from", dest="source", required=True, metavar="CSV", help="가져올 CSV 파일")
     p.set_defaults(handler=cmd_import)
 
     # --- export ---
     p = sub.add_parser("export", parents=[common], help="거래를 CSV 로 내보내기 (--month 또는 --from/--to 필수)")
-    p.add_argument("--out", required=True, metavar="CSV", help="만들 CSV 파일")
-    p.add_argument("--month", metavar="YYYY-MM", help="내보낼 달")
-    p.add_argument("--from", dest="date_from", metavar="YYYY-MM-DD", help="시작 날짜")
-    p.add_argument("--to", dest="date_to", metavar="YYYY-MM-DD", help="끝 날짜")
+    p.add_argument("-out", "--out", required=True, metavar="CSV", help="만들 CSV 파일")
+    p.add_argument("-month", "--month", metavar="YYYY-MM", help="내보낼 달")
+    p.add_argument("-from", "--from", dest="date_from", metavar="YYYY-MM-DD", help="시작 날짜")
+    p.add_argument("-to", "--to", dest="date_to", metavar="YYYY-MM-DD", help="끝 날짜")
     p.set_defaults(handler=cmd_export)
 
     # --- recurring (보너스: 반복 내역) ---
@@ -533,11 +537,11 @@ def build_parser() -> argparse.ArgumentParser:
     rp.set_defaults(handler=cmd_recurring_list)
     # recurring remove
     rp = rsub.add_parser("remove", parents=[common], help="반복 규칙 삭제")
-    rp.add_argument("--id", required=True, help="삭제할 규칙 id (예: RC-001)")
+    rp.add_argument("-id", "--id", required=True, help="삭제할 규칙 id (예: RC-001)")
     rp.set_defaults(handler=cmd_recurring_remove)
     # recurring apply
     rp = rsub.add_parser("apply", parents=[common], help="그 달의 반복 거래 자동 생성 (중복 생성 안 됨)")
-    rp.add_argument("--month", required=True, metavar="YYYY-MM", help="거래를 만들 달")
+    rp.add_argument("-month", "--month", required=True, metavar="YYYY-MM", help="거래를 만들 달")
     rp.set_defaults(handler=cmd_recurring_apply)
 
     # --- backup (보너스) ---
