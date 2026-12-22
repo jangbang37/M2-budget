@@ -21,7 +21,7 @@ python -m budget_app <command> [options]
 python3 -m budget_app <command> [options]
 ```
 
-모든 명령은 `--help`(또는 `-h`)로 사용법을 볼 수 있어요.
+모든 명령은 `-help`(또는 `-h`, `--help`)로 사용법을 볼 수 있어요.
 
 ```bash
 python -m budget_app --help
@@ -29,7 +29,8 @@ python -m budget_app add --help
 python -m budget_app budget set --help
 ```
 
-> 옵션 표기는 리눅스 표준인 `--옵션이름`(예: `--limit`, `--month`)으로 통일했어요.
+> 옵션은 미션 규칙에 맞춰 `-옵션이름`(예: `-limit`, `-month`)으로 쓸 수 있어요.
+> 미션 결과 예시처럼 `--옵션이름`(예: `--limit`, `--month`)으로 써도 똑같이 동작해요.
 
 ## 2. 저장 파일 위치와 형식
 
