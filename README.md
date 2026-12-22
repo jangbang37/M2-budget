@@ -81,6 +81,23 @@ $ python -m budget_app add
 날짜(YYYY-MM-DD):
 ```
 
+**없는 카테고리를 입력하면** "없다"고 안내하고, 새로 등록할지 물어봐요. (미션: 안내 후 재입력/등록 유도)
+`y` 면 새 카테고리로 등록해서 바로 쓰고, `n` 이면 목록에서 다시 고르게 해요.
+오타인지 진짜 새 카테고리인지는 프로그램이 알 수 없어서, 사용자가 직접 정하게 했어요.
+
+```bash
+카테고리(food, transport, rent, salary, etc): hobby
+[안내] 'hobby' 카테고리는 아직 없습니다.
+'hobby'을(를) 새 카테고리로 등록할까요? (y/n): y
+[저장 완료] category=hobby
+
+카테고리(food, transport, rent, salary, etc): fodo
+[안내] 'fodo' 카테고리는 아직 없습니다.
+'fodo'을(를) 새 카테고리로 등록할까요? (y/n): n
+[힌트] 위 목록에서 골라 다시 입력하세요.
+카테고리(food, transport, rent, salary, etc): food
+```
+
 ### list — 최신순 목록
 
 ```bash
