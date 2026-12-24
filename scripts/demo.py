@@ -268,8 +268,10 @@ STEPS: list[Step] = [
         ["imported=1, skipped=3", "3번째 줄", "4번째 줄", "5번째 줄"], before=make_broken_csv,
     ),
     Step(
-        SAFE, "같은 CSV 를 한 번 더 가져오기", "같은 거래인지 검사하지 않아서 5건이 또 들어가요. 그래서 한 번만 가져와야 해요.",
-        ["import", "-from", "samples/import_sample.csv"], ["imported=5, skipped=0"],
+        SAFE, "같은 CSV 를 한 번 더 가져오기", "이미 있는 거래와 똑같으면 또 넣을지 물어봐요. n 이라고 답하면 빼고 넣어요.",
+        ["import", "-from", "samples/import_sample.csv"],
+        ["똑같은 줄이 5건", "imported=0, skipped=5", "이미 있는 거래와 똑같습니다"],
+        answers=[("(y=또 넣기 / n=빼고 나머지만 넣기): ", "n")],
     ),
     Step(
         SAFE, "다른 곳에서 저장하는 중에 삭제", "덮어쓰지 않고 멈춰요. 종료 코드 5 예요.",
