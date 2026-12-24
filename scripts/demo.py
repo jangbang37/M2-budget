@@ -292,12 +292,12 @@ STEPS: list[Step] = [
         ],
     ),
     Step(
-        BONUS, "2월 반복 거래 만들기", "2월에는 31일이 없으니 마지막 날(29일)로 맞춰요.",
-        ["recurring", "apply", "-month", "2024-02"], ["created=1, skipped=0", "2024-02-29"],
+        BONUS, "2월 반복 거래 만들기", "2월에는 31일이 없으니 마지막 날(28일)로 맞춰요.",
+        ["recurring", "apply", "-month", "2026-02"], ["created=1, skipped=0", "2026-02-28"],
     ),
     Step(
         BONUS, "2월 반복 거래 또 만들기", "이미 만든 달이면 또 만들지 않아요.",
-        ["recurring", "apply", "-month", "2024-02"], ["created=0, skipped=1"],
+        ["recurring", "apply", "-month", "2026-02"], ["created=0, skipped=1"],
     ),
 ]
 
