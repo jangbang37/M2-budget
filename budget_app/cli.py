@@ -30,7 +30,7 @@ from budget_app.models import (
     validate_type,
 )
 # 주방장을 가져와요.
-from budget_app.services import BudgetService
+from budget_app.services import BudgetService, CsvRow
 
 # 데이터 폴더의 기본 위치예요. 지금 있는 폴더 안의 data 폴더.
 DEFAULT_DATA_DIR = "./data"
@@ -328,12 +328,49 @@ def cmd_delete(args: argparse.Namespace) -> int:
     return 0
 
 
-# import 명령: CSV 에서 거래를 가져와요.
+# 답이 y 또는 n 인지 검사해요. 다른 글자면 ask 가 다시 물어봐요.
+def check_yes_no(text: str) -> None:
+    # 빈칸을 지우고 소문자로 바꿔서 확인해요.
+    if text.strip().lower() not in ("y", "n"):
+        # 오류를 던져요.
+        raise ValidationError("y 또는 n 으로 답해 주세요.", "또 넣으려면 y, 빼려면 n")
+
+
+# 이미 있는 거래와 똑같은 줄들을 보여 주고, 그래도 넣을지 "한 번만" 물어봐요. 넣으면 True.
+# 줄마다 물어보면 100줄일 때 100번 답해야 해서, 한꺼번에 답하게 했어요.
+def ask_duplicates(duplicates: list[CsvRow]) -> bool:
+    # 몇 건인지 알려 줘요.
+    print(f"[안내] 이미 있는 거래와 똑같은 줄이 {len(duplicates)}건 있습니다.")
+    # 최대 10개까지 어떤 거래인지 보여 줘요.
+    for line_no, tx in duplicates[:10]:
+        print(f"  - {line_no}번째 줄: {tx.date} | {tx.category} | {money(tx.amount)}원 | {tx.memo}")
+    # 10개보다 많으면 나머지 개수만 알려 줘요.
+    if len(duplicates) > 10:
+        print(f"  ... 외 {len(duplicates) - 10}건")
+    # y 나 n 이 나올 때까지 물어봐요.
+    answer = ask(f"이 {len(duplicates)}건을 또 넣을까요? (y=또 넣기 / n=빼고 나머지만 넣기): ", check_yes_no)
+    # y 면 True, n 이면 False 를 돌려줘요.
+    return answer.strip().lower() == "y"
+
+
+# import 명령: CSV 에서 거래를 가져와요. 이미 있는 거래와 똑같은 줄이 있으면 먼저 물어봐요.
 @log_execution
 @handle_errors
 def cmd_import(args: argparse.Namespace) -> int:
-    # 주방장에게 가져오기를 부탁해요.
-    result = make_service(args).import_csv(Path(args.source))
+    # 주방장을 불러요.
+    service = make_service(args)
+    # 가져올 CSV 파일 위치예요.
+    source = Path(args.source)
+    # 넣기 전에, 이미 있는 거래와 똑같은 줄이 있는지 살펴봐 달라고 해요.
+    check = service.check_import(source)
+    # 똑같은 줄이 있으면,
+    if check.duplicates:
+        # 또 넣을지 물어보고, 답대로 가져와요. (답하는 동안 가계부가 바뀌었으면 멈춰요)
+        result = service.import_csv(source, ask_duplicates(check.duplicates), check.version)
+    # 없으면,
+    else:
+        # 묻지 않고 바로 가져와요.
+        result = service.import_csv(source)
     # 결과 개수를 보여 줘요.
     print(f"[완료] imported={result.imported}, skipped={result.skipped}")
     # 건너뛴 이유를 최대 10개까지 보여 줘요. (너무 많으면 화면이 넘치니까)
@@ -553,7 +590,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(handler=cmd_delete)
 
     # --- import ---
-    p = sub.add_parser("import", parents=[common], help="CSV 에서 거래 가져오기")
+    p = sub.add_parser("import", parents=[common], help="CSV 에서 거래 가져오기 (이미 있는 거래면 물어봐요)")
     p.add_argument("-from", "--from", dest="source", required=True, metavar="CSV", help="가져올 CSV 파일")
     p.set_defaults(handler=cmd_import)
 

@@ -13,7 +13,8 @@ import heapq
 # shutil = 파일을 복사하는 도구예요. (백업할 때)
 import shutil
 # defaultdict = 처음 보는 이름표도 0부터 더할 수 있게 해 주는 사전이에요.
-from collections import defaultdict
+# Counter = 같은 것이 몇 개 있는지 세어 주는 사전이에요. (똑같은 거래를 셀 때)
+from collections import Counter, defaultdict
 # Iterator = 하나씩 꺼내 주는 것(제너레이터)이라는 타입 힌트예요.
 from collections.abc import Iterator
 # dataclass = 데이터 상자 틀을 짧게 만드는 도구. replace = 일부 칸만 바꾼 복사본을 만드는 도구.
@@ -28,7 +29,7 @@ from pathlib import Path
 # 파일을 바꾸는 함수에 씌울 잠금 포장지를 가져와요.
 from budget_app.decorators import with_data_lock
 # 우리가 만든 오류들을 가져와요.
-from budget_app.errors import NotFoundError, ValidationError
+from budget_app.errors import ConflictError, NotFoundError, ValidationError
 # 거래 틀과 검사 함수들을 가져와요.
 from budget_app.models import (
     RecurringRule,
@@ -42,7 +43,14 @@ from budget_app.models import (
     validate_type,
 )
 # 창고지기 3명을 가져와요.
-from budget_app.storage import BudgetStore, CategoryStore, DataLock, RecurringStore, TransactionRepository
+from budget_app.storage import (
+    BudgetStore,
+    CategoryStore,
+    DataLock,
+    FileVersion,
+    RecurringStore,
+    TransactionRepository,
+)
 
 # import/export CSV 의 칸 이름(순서 고정)이에요. 미션에서 정한 최소 스키마예요.
 CSV_COLUMNS: list[str] = ["date", "type", "category", "amount", "memo", "tags"]
@@ -54,6 +62,13 @@ CSV_REQUIRED: list[str] = ["date", "type", "category", "amount"]
 def newest_key(tx: Transaction) -> tuple[str, str]:
     # (날짜, id) 묶음을 돌려줘요. 글자 비교로도 날짜 순서가 맞아요. (YYYY-MM-DD 모양이라서)
     return (tx.date, tx.id)
+
+
+# 두 거래가 "똑같은지" 비교할 때 쓰는 값이에요. 번호(id)만 빼고 모든 칸을 봐요.
+# (id 는 프로그램이 새로 붙이는 번호라서, 같은 거래라도 항상 달라요)
+def same_key(tx: Transaction) -> tuple[object, ...]:
+    # 태그는 순서만 다르면 같은 것으로 보려고 정렬해요. 예: "meal,lunch" 와 "lunch,meal"
+    return (tx.date, tx.type, tx.category, tx.amount, tx.memo, tuple(sorted(tx.tags)))
 
 
 # 월별 요약 결과를 담는 상자예요.
@@ -107,6 +122,21 @@ class ImportResult:
     skipped: int
     # 건너뛴 이유들. 예: ["3번째 줄: 금액은 0보다 큰 양수여야 합니다."]
     reasons: list[str]
+
+
+# CSV 의 올바른 줄 하나예요. (줄 번호, 거래) 묶음이에요.
+CsvRow = tuple[int, Transaction]
+
+
+# "넣기 전에 미리 살펴본 결과"를 담는 상자예요.
+@dataclass
+class ImportCheck:
+    """import 하기 전에, 이미 있는 거래와 똑같은 줄을 찾은 결과예요."""
+
+    # 이미 있는 거래와 똑같은 줄들
+    duplicates: list[CsvRow]
+    # 살펴볼 때의 거래 파일 버전 도장 (그 뒤에 누가 고쳤는지 비교하려고)
+    version: FileVersion
 
 
 class BudgetService:
@@ -412,76 +442,127 @@ class BudgetService:
 
     # ---------------- 가져오기 / 내보내기 ----------------
 
-    # CSV 파일에서 거래를 한꺼번에 가져와요.
-    @with_data_lock
-    def import_csv(self, csv_path: Path) -> ImportResult:
+    # CSV 를 읽어서 (올바른 줄들, 틀린 줄의 이유들)로 나눠요. 저장은 하지 않아요.
+    def _read_csv(self, csv_path: Path) -> tuple[list[CsvRow], list[str]]:
         # 파일이 없으면,
         if not csv_path.exists():
             # 없다고 알려요.
             raise NotFoundError(f"CSV 파일을 찾을 수 없습니다: {csv_path}", "파일 이름과 위치(폴더)를 확인하세요.")
-        # 건너뛴 이유를 모을 목록이에요.
+        # 올바른 줄을 모을 목록이에요.
+        rows: list[CsvRow] = []
+        # 틀린 이유를 모을 목록이에요.
         reasons: list[str] = []
-        # 가져온 개수를 세는 상자예요.
-        imported = [0]
-        # 다음에 쓸 id 숫자예요. 예: "TX-000012" → 12
-        next_number = int(self.transactions.next_id().split("-")[-1])
         # 등록된 카테고리 목록을 미리 한 번 읽어 둬요. (줄마다 파일을 다시 읽지 않으려고)
         known_categories = set(self.categories.list_all())
-
-        # CSV 를 한 줄씩 읽어서 올바른 거래만 하나씩 내주는 안쪽 제너레이터예요.
-        def valid_rows() -> Iterator[Transaction]:
-            # 바깥의 next_number 를 안에서 바꿀 거라고 알려요.
-            nonlocal next_number
-            # utf-8-sig = 엑셀이 붙이는 보이지 않는 표시(BOM)가 있어도 잘 읽어요.
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
-                # DictReader = 첫 줄(헤더)을 이름표로 써서 줄마다 사전으로 바꿔 줘요.
-                reader = csv.DictReader(f)
-                # 헤더에 꼭 필요한 칸이 빠졌는지 확인해요.
-                missing = [c for c in CSV_REQUIRED if c not in (reader.fieldnames or [])]
-                # 빠진 칸이 있으면,
-                if missing:
-                    # 어떤 칸이 빠졌는지 알려요.
-                    raise ValidationError(
-                        f"CSV 헤더에 필수 칸이 없습니다: {', '.join(missing)}",
-                        f"첫 줄을 이렇게 써 주세요: {','.join(CSV_COLUMNS)}",
+        # utf-8-sig = 엑셀이 붙이는 보이지 않는 표시(BOM)가 있어도 잘 읽어요.
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as f:
+            # DictReader = 첫 줄(헤더)을 이름표로 써서 줄마다 사전으로 바꿔 줘요.
+            reader = csv.DictReader(f)
+            # 헤더에 꼭 필요한 칸이 빠졌는지 확인해요.
+            missing = [c for c in CSV_REQUIRED if c not in (reader.fieldnames or [])]
+            # 빠진 칸이 있으면,
+            if missing:
+                # 어떤 칸이 빠졌는지 알려요.
+                raise ValidationError(
+                    f"CSV 헤더에 필수 칸이 없습니다: {', '.join(missing)}",
+                    f"첫 줄을 이렇게 써 주세요: {','.join(CSV_COLUMNS)}",
+                )
+            # 줄 번호(헤더가 1번이라 2부터)와 줄 내용을 꺼내요.
+            for line_no, row in enumerate(reader, start=2):
+                # 이 줄을 검사해 볼게요.
+                try:
+                    # 카테고리를 검사해요.
+                    category = validate_category_name(row.get("category") or "")
+                    # 등록 안 된 카테고리면,
+                    if category not in known_categories:
+                        # 입력 오류로 처리해요.
+                        raise ValidationError(f"등록되지 않은 카테고리: {category}")
+                    # 검사를 통과한 값으로 거래를 만들어요.
+                    tx = Transaction(
+                        # 번호는 진짜로 저장할 때 붙여요. 지금은 비워 둬요.
+                        id="",
+                        type=validate_type(row.get("type") or ""),
+                        date=validate_date(row.get("date") or ""),
+                        amount=validate_amount(row.get("amount") or ""),
+                        category=category,
+                        memo=(row.get("memo") or "").strip(),
+                        tags=parse_tags(row.get("tags") or ""),
                     )
-                # 줄 번호(헤더가 1번이라 2부터)와 줄 내용을 꺼내요.
-                for line_no, row in enumerate(reader, start=2):
-                    # 이 줄을 검사해 볼게요.
-                    try:
-                        # 카테고리를 검사해요.
-                        category = validate_category_name(row.get("category") or "")
-                        # 등록 안 된 카테고리면,
-                        if category not in known_categories:
-                            # 입력 오류로 처리해요.
-                            raise ValidationError(f"등록되지 않은 카테고리: {category}")
-                        # 검사를 통과한 값으로 거래를 만들어요.
-                        tx = Transaction(
-                            id=f"TX-{next_number:06d}",
-                            type=validate_type(row.get("type") or ""),
-                            date=validate_date(row.get("date") or ""),
-                            amount=validate_amount(row.get("amount") or ""),
-                            category=category,
-                            memo=(row.get("memo") or "").strip(),
-                            tags=parse_tags(row.get("tags") or ""),
-                        )
-                    # 검사에 실패하면,
-                    except ValidationError as e:
-                        # 이유를 적어 두고,
-                        reasons.append(f"{line_no}번째 줄: {e.message}")
-                        # 이 줄은 건너뛰어요.
-                        continue
-                    # 다음 id 숫자를 하나 올려요.
-                    next_number += 1
-                    # 가져온 개수를 하나 올려요.
-                    imported[0] += 1
-                    # 올바른 거래를 하나 내줘요.
-                    yield tx
+                # 검사에 실패하면,
+                except ValidationError as e:
+                    # 이유를 적어 두고,
+                    reasons.append(f"{line_no}번째 줄: {e.message}")
+                    # 이 줄은 건너뛰어요.
+                    continue
+                # 올바른 줄을 목록에 넣어요.
+                rows.append((line_no, tx))
+        # 올바른 줄들과 틀린 이유들을 돌려줘요.
+        return rows, reasons
 
-        # 올바른 거래들을 하나씩 받아서 파일 끝에 덧붙여요.
-        self.transactions.append_many(valid_rows())
+    # 올바른 줄들 중에서 "이미 있는 거래와 똑같은 줄"만 골라 돌려줘요.
+    # 개수도 맞춰 봐요. 가계부에 김밥이 1건 있고 CSV 에 똑같은 김밥이 2줄이면, 1줄만 중복이에요.
+    def _find_duplicates(self, rows: list[CsvRow]) -> list[CsvRow]:
+        # CSV 에 나온 거래들의 비교 값이에요. 이것과 상관없는 거래는 셀 필요가 없어요.
+        wanted = {same_key(tx) for _, tx in rows}
+        # 가계부를 한 줄씩 보면서 (스트리밍), CSV 와 똑같은 거래가 몇 건씩 있는지 세요.
+        have = Counter(key for tx in self.transactions.iter_all() if (key := same_key(tx)) in wanted)
+        # 중복인 줄을 모을 목록이에요.
+        duplicates: list[CsvRow] = []
+        # CSV 줄을 하나씩 보면서,
+        for line_no, tx in rows:
+            # 비교 값을 만들어요.
+            key = same_key(tx)
+            # 가계부에 짝이 될 똑같은 거래가 남아 있으면 중복이에요.
+            if have[key] > 0:
+                # 짝을 하나 썼으니 개수를 줄여요.
+                have[key] -= 1
+                # 중복 목록에 넣어요.
+                duplicates.append((line_no, tx))
+        # 중복인 줄들을 돌려줘요.
+        return duplicates
+
+    # 넣기 전에 미리 살펴봐요. 읽기만 하고 저장은 안 해서 잠그지 않아요.
+    # (사람이 답을 고민하는 동안 잠가 두면, 다른 터미널이 계속 기다려야 하니까요)
+    def check_import(self, csv_path: Path) -> ImportCheck:
+        # 읽기 전에 거래 파일의 버전 도장을 찍어 둬요.
+        version = self.transactions.version()
+        # CSV 를 읽어요. 틀린 줄의 이유는 진짜로 넣을 때 알려 주니까 여기서는 안 써요. (_ = 안 쓰는 값)
+        rows, _ = self._read_csv(csv_path)
+        # 중복인 줄들과 도장을 상자에 담아 돌려줘요.
+        return ImportCheck(self._find_duplicates(rows), version)
+
+    # CSV 파일에서 거래를 한꺼번에 가져와요.
+    # add_duplicates = 이미 있는 거래와 똑같은 줄도 넣을지. 안 정하면 빼고 넣어요. (안전한 쪽)
+    # expected_version = 미리 살펴볼 때의 버전 도장. 주면, 그 뒤에 누가 고쳤는지 검사해요.
+    @with_data_lock
+    def import_csv(
+        self, csv_path: Path, add_duplicates: bool = False, expected_version: FileVersion | None = None
+    ) -> ImportResult:
+        # 도장이 달라졌으면 = 답을 기다리는 사이에 누가 가계부를 고친 거예요.
+        if expected_version is not None and self.transactions.version() != expected_version:
+            # 중복인지 다시 봐야 하니까, 멈추고 충돌을 알려요.
+            raise ConflictError(
+                "답을 기다리는 동안 다른 곳에서 거래 파일이 바뀌어서 가져오기를 멈췄습니다. (동시 수정 충돌)",
+                "아무것도 넣지 않았어요. 같은 명령을 다시 실행하세요.",
+            )
+        # CSV 를 읽어서 올바른 줄과 틀린 이유로 나눠요.
+        rows, reasons = self._read_csv(csv_path)
+        # 똑같은 줄은 빼기로 했으면,
+        if not add_duplicates:
+            # 중복인 줄 번호를 모아요.
+            skip = {line_no for line_no, _ in self._find_duplicates(rows)}
+            # 건너뛴 이유에 적어요. (틀린 줄의 이유가 먼저 보이게 뒤에 붙여요)
+            reasons += [f"{line_no}번째 줄: 이미 있는 거래와 똑같습니다." for line_no in sorted(skip)]
+            # 중복이 아닌 줄만 남겨요.
+            rows = [row for row in rows if row[0] not in skip]
+        # 다음에 쓸 id 숫자예요. 예: "TX-000012" → 12
+        next_number = int(self.transactions.next_id().split("-")[-1])
+        # 줄마다 새 번호를 차례로 붙여서, 파일 끝에 덧붙여요.
+        self.transactions.append_many(
+            replace(tx, id=f"TX-{number:06d}") for number, (_, tx) in enumerate(rows, start=next_number)
+        )
         # 결과를 상자에 담아 돌려줘요.
-        return ImportResult(imported[0], len(reasons), reasons)
+        return ImportResult(len(rows), len(reasons), reasons)
 
     # 조건에 맞는 거래를 CSV 파일로 내보내요. 돌려주는 값 = 내보낸 개수.
     def export_csv(
