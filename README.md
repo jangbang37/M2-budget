@@ -11,7 +11,33 @@ Python **표준 라이브러리만**으로 만든 파일 기반 콘솔 가계부
 
 ## 1. 실행 방법
 
-이 README 가 있는 폴더(저장소 맨 위)에서 터미널을 열고 실행해요.
+### 처음 한 번만 — 내 컴퓨터에 받기
+
+터미널(Windows 는 PowerShell)을 열고 한 줄씩 쳐요. 먼저 내 홈 폴더로 가요.
+
+```powershell
+cd ~
+```
+
+프로그램을 받아요. `M2-budget` 폴더가 생겨요.
+
+```powershell
+git clone https://github.com/jangbang37/M2-budget.git
+```
+
+> `already exists` 오류가 나오면 이미 받아 둔 거예요. 바로 아래 "폴더로 들어가기"로 가면 돼요. (들어간 다음 `git pull` 을 치면 최신으로 바뀌어요)
+
+### 터미널을 열 때마다 — 폴더로 들어가기
+
+아래의 모든 명령은 **이 폴더 안에서** 쳐야 해요. 터미널을 새로 열면 홈 폴더에서 시작하니까, 이 줄을 먼저 쳐요.
+
+```powershell
+cd ~/M2-budget
+```
+
+> `can't open file ... demo.py` 나 `No module named budget_app` 오류가 나오면 다른 폴더에 있는 거예요. 위의 `cd` 줄을 치고 다시 해 봐요.
+
+### 명령 모양
 
 ```bash
 # Windows
@@ -36,9 +62,22 @@ python -m budget_app budget set --help
 
 주요 명령 26단계를 차례로 진짜로 실행하고, 결과가 맞는지 채점해요. (시연 프로그램: [`scripts/demo.py`](scripts/demo.py))
 
-```bash
-python scripts/demo.py          # 한 번에 쭉 보기
-python scripts/demo.py --step   # Enter 를 누를 때마다 한 단계씩 보기
+먼저 폴더로 들어가요. (이미 들어와 있으면 안 쳐도 돼요)
+
+```powershell
+cd ~/M2-budget
+```
+
+한 번에 쭉 보기:
+
+```powershell
+python scripts/demo.py
+```
+
+Enter 를 누를 때마다 한 단계씩 보기:
+
+```powershell
+python scripts/demo.py --step
 ```
 
 - 마지막에 `PASS 26/26` 이 나오면 모두 성공이에요. 하나라도 틀리면 `FAIL` 과 이유가 나오고, 종료 코드가 1 이에요.
@@ -54,6 +93,11 @@ python scripts/demo.py --step   # Enter 를 누를 때마다 한 단계씩 보�
 - 앞에서 넣은 거래를 뒤에서 쓰기 때문에 **번호를 건너뛰면 결과가 달라져요.**
 - 내 진짜 가계부가 바뀌지 않게, **연습용 폴더**(`m2-practice`)에 새로 받아서 해요.
 - 대화형 질문에서 잘못 쳤으면 `Ctrl + C` 로 멈추고 그 번호를 처음부터 다시 치면 돼요. (마지막 질문까지 답해야 거래가 저장돼요)
+
+| 폴더 | 언제 써요? |
+| --- | --- |
+| `M2-budget` | 진짜 내 가계부를 쓸 때, 자동 시연을 볼 때 |
+| `m2-practice` | 아래 "손으로 따라 하기"를 할 때만 (끝나면 지워요) |
 
 ### 준비 — 연습용 폴더 만들기
 
