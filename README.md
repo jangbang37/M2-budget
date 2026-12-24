@@ -11,451 +11,71 @@ Python **표준 라이브러리만**으로 만든 파일 기반 콘솔 가계부
 
 ## 1. 실행 방법
 
-### 처음 한 번만 — 내 컴퓨터에 받기
+Windows PowerShell 을 열고, 위에서부터 한 줄씩 쳐요.
 
-터미널(Windows 는 PowerShell)을 열고 한 줄씩 쳐요. 먼저 내 홈 폴더로 가요.
-
-```powershell
-cd ~
-```
-
-프로그램을 받아요. `M2-budget` 폴더가 생겨요.
+**① 받기** — 처음 한 번만 하면 돼요.
 
 ```powershell
 git clone https://github.com/jangbang37/M2-budget.git
 ```
 
-> `already exists` 오류가 나오면 이미 받아 둔 거예요. 바로 아래 "폴더로 들어가기"로 가면 돼요. (들어간 다음 `git pull` 을 치면 최신으로 바뀌어요)
-
-### 터미널을 열 때마다 — 폴더로 들어가기
-
-아래의 모든 명령은 **이 폴더 안에서** 쳐야 해요. 터미널을 새로 열면 홈 폴더에서 시작하니까, 이 줄을 먼저 쳐요.
+**② 가계부 폴더로 들어가기** — PowerShell 을 새로 열 때마다 먼저 쳐요.
 
 ```powershell
 cd ~/M2-budget
 ```
 
-> `can't open file ... demo.py` 나 `No module named budget_app` 오류가 나오면 다른 폴더에 있는 거예요. 위의 `cd` 줄을 치고 다시 해 봐요.
-
-### 명령 모양
-
-```bash
-# Windows
-python -m budget_app <command> [options]
-
-# macOS / Linux
-python3 -m budget_app <command> [options]
-```
-
-모든 명령은 `-help`(또는 `-h`, `--help`)로 사용법을 볼 수 있어요.
-
-```bash
-python -m budget_app --help
-python -m budget_app add --help
-python -m budget_app budget set --help
-```
-
-> 옵션은 미션 규칙에 맞춰 `-옵션이름`(예: `-limit`, `-month`)으로 쓸 수 있어요.
-> 미션 결과 예시처럼 `--옵션이름`(예: `--limit`, `--month`)으로 써도 똑같이 동작해요.
-
-### 자동 시연 — 명령을 대신 쳐서 보여 주기
-
-주요 명령 26단계를 차례로 진짜로 실행하고, 결과가 맞는지 채점해요. (시연 프로그램: [`scripts/demo.py`](scripts/demo.py))
-
-먼저 폴더로 들어가요. (이미 들어와 있으면 안 쳐도 돼요)
+**③ 가계부 쓰기** — 거래 하나를 넣어 봐요. 질문이 나오면 답을 치면 돼요.
 
 ```powershell
-cd ~/M2-budget
+python -m budget_app add
 ```
 
-한 번에 쭉 보기:
-
-```powershell
-python scripts/demo.py
-```
-
-Enter 를 누를 때마다 한 단계씩 보기:
-
-```powershell
-python scripts/demo.py --step
-```
-
-- 마지막에 `PASS 26/26` 이 나오면 모두 성공이에요. 하나라도 틀리면 `FAIL` 과 이유가 나오고, 종료 코드가 1 이에요.
-- 연습용 임시 폴더를 따로 만들어 쓰고 끝나면 지워요. 내 `data/` 폴더는 건드리지 않아요.
-
-## 손으로 따라 하기
-
-빈 가계부에서 시작해서 1번부터 순서대로 치면, 주요 기능을 모두 볼 수 있어요. (요리법처럼 위에서 아래로!)
-
-- **Windows PowerShell** 기준이에요. macOS / Linux 는 `python` 대신 `python3` 으로 치면 돼요.
-- 회색 상자가 두 개씩 나와요. **첫 번째는 칠 명령**, **두 번째는 나와야 하는 결과**예요.
-- 질문에 답하는 명령은 **칠 답을 표로** 적었어요. 결과 상자에는 중요한 줄만 적었어요.
-- 앞에서 넣은 거래를 뒤에서 쓰기 때문에 **번호를 건너뛰면 결과가 달라져요.**
-- 내 진짜 가계부가 바뀌지 않게, **연습용 폴더**(`m2-practice`)에 새로 받아서 해요.
-- 대화형 질문에서 잘못 쳤으면 `Ctrl + C` 로 멈추고 그 번호를 처음부터 다시 치면 돼요. (마지막 질문까지 답해야 거래가 저장돼요)
-
-| 폴더 | 언제 써요? |
-| --- | --- |
-| `M2-budget` | 진짜 내 가계부를 쓸 때, 자동 시연을 볼 때 |
-| `m2-practice` | 아래 "손으로 따라 하기"를 할 때만 (끝나면 지워요) |
-
-### 준비 — 연습용 폴더 만들기
-
-내 홈 폴더로 가요.
-
-```powershell
-cd ~
-```
-
-프로그램을 `m2-practice` 라는 새 폴더에 받아요. 새로 받은 폴더에는 거래가 하나도 없어요.
-
-```powershell
-git clone https://github.com/jangbang37/m2-budget.git m2-practice
-```
-
-그 폴더로 들어가요.
-
-```powershell
-cd m2-practice
-```
-
-> `already exists` 오류가 나오면 전에 만든 연습용 폴더가 남아 있는 거예요. 맨 아래 "정리"를 먼저 하고 다시 받아요.
-
-### 기본 기능
-
-**1. 도움말 보기** — 쓸 수 있는 명령이 모두 나와요. (아래는 앞부분이에요)
-
-```powershell
-python -m budget_app -help
-```
-
-```text
-usage: python -m budget_app [-h] [-help] [-version] <command> ...
-
-파일 기반 콘솔 가계부 (나만의 용돈기입장)
-```
-
-**2. 처음 실행하기** — 저장 파일이 아직 없어도 오류 없이 알아서 만들어요.
+넣은 거래를 봐요.
 
 ```powershell
 python -m budget_app list
 ```
 
-```text
-거래 내역이 없습니다. add 명령으로 첫 거래를 추가해 보세요.
-```
+다른 명령도 모양이 똑같아요. **`budget_app` 뒤만 바꾸면 돼요.** 자세한 예시는 [3. 주요 명령 예시](#3-주요-명령-예시)에 있어요.
 
-**3. 거래 추가** — 날짜를 일부러 한 번 틀려 봐요.
-
-```powershell
-python -m budget_app add
-```
-
-| 질문 | 칠 답 |
+| 하고 싶은 일 | 명령 |
 | --- | --- |
-| 날짜 | `2024-13-40` (13월은 없어요. 오류와 힌트가 나오고 다시 물어봐요) |
-| 날짜 | `2024-01-15` |
-| 타입 | `expense` |
-| 카테고리 | `food` |
-| 금액 | `15000` |
-| 메모 | `점심` |
-| 태그 | `meal` |
+| 쓸 수 있는 명령 모두 보기 | `python -m budget_app -help` |
+| 명령 하나의 사용법 보기 | `python -m budget_app add -help` |
+| 한 달 요약 보기 | `python -m budget_app summary -month 2024-01` |
 
-```text
-[저장 완료] id=TX-000001
-```
+### 자동 시연 — 명령을 대신 쳐서 보여 주기
 
-**4. 없는 카테고리로 거래 추가** — 새로 등록할지 물어봐요.
+②번 폴더 안에서 치면, 주요 명령 26단계를 차례로 실행하고 맞는지 채점해요. 마지막에 `PASS 26/26` 이 나오면 성공이에요.
+연습용 임시 폴더에서 하니까 내 가계부는 바뀌지 않아요. (시연 프로그램: [`scripts/demo.py`](scripts/demo.py))
 
 ```powershell
-python -m budget_app add
+python scripts/demo.py
 ```
 
-| 질문 | 칠 답 |
-| --- | --- |
-| 날짜 | `2024-01-16` |
-| 타입 | `expense` |
-| 카테고리 | `hobby` (아직 없는 카테고리예요) |
-| 등록할까요? | `y` |
-| 금액 | `12000` |
-| 메모 | `영화` |
-| 태그 | 그냥 Enter |
-
-```text
-[저장 완료] category=hobby
-[저장 완료] id=TX-000002
-```
-
-**5. 거래 수정** — 적은 칸(금액, 메모)만 바뀌고 나머지는 그대로예요.
+Enter 를 누를 때마다 한 단계씩 보려면 이렇게 쳐요.
 
 ```powershell
-python -m budget_app update -id TX-000001 -amount 20000 -memo 저녁
+python scripts/demo.py --step
 ```
 
-```text
-[수정 완료] id=TX-000001
-ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모 | 태그
-----------+------------+---------+----------+--------+------+-----
-TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁 | meal
-```
+> 명령을 **직접 하나씩 쳐 보고 싶으면** 맨 아래 [손으로 따라 하기](#손으로-따라-하기)를 펼쳐 봐요.
 
-**6. CSV 가져오기** — 거래 5건이 한꺼번에 들어가요.
+<details>
+<summary><b>안 될 때 / macOS·Linux 에서 쓸 때 (눌러서 펼치기)</b></summary>
 
-```powershell
-python -m budget_app import -from samples/import_sample.csv
-```
+| 이런 글자가 나오면 | 이유 | 이렇게 해요 |
+| --- | --- | --- |
+| `can't open file` 또는 `No module named budget_app` | 가계부 폴더 밖에 있어요 | ②번 `cd ~/M2-budget` 을 치고 다시 해요 |
+| `already exists` | 전에 이미 받았어요 | ①번은 건너뛰고 ②번부터 해요. 최신으로 바꾸려면 ②번 다음에 `git pull` 을 쳐요 |
+| ②번에서 폴더를 못 찾음 | 다른 곳에서 ①번을 쳤어요 | `cd ~` 를 치고 ①번부터 다시 해요 |
 
-```text
-[완료] imported=5, skipped=0
-```
+- macOS / Linux 는 `python` 대신 `python3` 으로 치면 돼요.
+- 옵션은 `-month` 처럼 `-` 하나로 써도, `--month` 처럼 두 개로 써도 똑같아요.
+- 자동 시연에서 하나라도 틀리면 `FAIL` 과 이유가 나오고, 종료 코드가 1 이에요.
 
-**7. 최신순 목록** — 가장 최근 날짜가 맨 위에 나와요.
-
-```powershell
-python -m budget_app list -limit 3
-```
-
-```text
-ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모        | 태그
-----------+------------+---------+----------+--------+-------------+------------
-TX-000002 | 2024-01-16 | expense | hobby    | 12,000 | 영화        |
-TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁        | meal
-TX-000007 | 2024-01-10 | expense | food     | 22,000 | 친구랑 저녁 | meal,friend
-```
-
-**8. 조건으로 검색** — `food` 이면서 `meal` 태그가 붙은 거래만 나와요.
-
-```powershell
-python -m budget_app search -category food -tag meal
-```
-
-```text
-ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모        | 태그
-----------+------------+---------+----------+--------+-------------+------------
-TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁        | meal
-TX-000007 | 2024-01-10 | expense | food     | 22,000 | 친구랑 저녁 | meal,friend
-TX-000005 | 2024-01-05 | expense | food     |  8,000 | 김밥        | meal,lunch
-
-총 3건
-```
-
-**9. 예산 정하기** — 1월 예산을 15만 원으로 저장해요.
-
-```powershell
-python -m budget_app budget set -month 2024-01 -amount 150000
-```
-
-```text
-[저장 완료] 2024-01 예산 150,000원
-```
-
-**10. 월별 요약** — 예산을 넘어서 경고가 나와요.
-
-```powershell
-python -m budget_app summary -month 2024-01 -top 3
-```
-
-```text
-[2024-01] 월별 요약 (거래 7건)
-총 수입: 3,000,000원
-총 지출: 213,500원
-잔액: 2,786,500원
-예산: 150,000원 (사용률 142.3%)
-[경고] 예산을 63,500원 초과했습니다!
-
-지출 TOP 3
-1) rent 150,000원
-2) food 50,000원
-3) hobby 12,000원
-```
-
-**11. 거래가 없는 달 요약** — 빈 화면이 아니라 "데이터 없음"이라고 알려 줘요.
-
-```powershell
-python -m budget_app summary -month 2023-05
-```
-
-```text
-[2023-05] 데이터 없음
-```
-
-**12. 껐다 켜도 남아 있는지 확인** — PowerShell 창을 닫았다가 새로 열어요. 그다음 연습용 폴더로 다시 들어가요.
-
-```powershell
-cd ~/m2-practice
-```
-
-```powershell
-python -m budget_app budget show -month 2024-01
-```
-
-```text
-2024-01 예산: 150,000원
-```
-
-**13. 쓰고 있는 카테고리 삭제** — 거래가 있는 카테고리는 그냥 못 지워요. 오류가 나오면 정답이에요.
-
-```powershell
-python -m budget_app category remove -name hobby
-```
-
-```text
-[오류] 'hobby' 카테고리를 쓰는 거래가 1건 있어서 삭제할 수 없습니다.
-[힌트] 대체 카테고리를 정해 주세요. 예: category remove --name hobby --replace etc
-```
-
-**14. 대체 카테고리를 정하고 삭제** — 그 거래를 `etc` 로 옮긴 다음에 지워요.
-
-```powershell
-python -m budget_app category remove -name hobby -replace etc
-```
-
-```text
-[삭제 완료] category=hobby
-거래 1건의 카테고리를 'etc'(으)로 바꿨습니다.
-```
-
-**15. 거래 삭제** — 번호(id)로 골라서 지워요.
-
-```powershell
-python -m budget_app delete -id TX-000002
-```
-
-```text
-[삭제 완료] id=TX-000002 (2024-01-16 etc 12,000원)
-```
-
-**16. CSV 로 내보내기** — 1월 거래 6건이 `export.csv` 파일로 만들어져요.
-
-```powershell
-python -m budget_app export -out export.csv -month 2024-01
-```
-
-```text
-[완료] export.csv (6 records)
-```
-
-### 일부러 틀려 보기
-
-여기서는 `[오류]` 와 `[힌트]` 가 나오거나, 저장하기 전에 한 번 물어보면 정답이에요.
-
-**17. 없는 거래 삭제** — 15번에서 지운 거래를 또 지워 봐요.
-
-```powershell
-python -m budget_app delete -id TX-000002
-```
-
-```text
-[오류] 없는 데이터입니다: id=TX-000002
-[힌트] list 명령으로 id 를 확인하세요. 예: TX-000001
-```
-
-바로 이어서 종료 코드(프로그램이 끝나면서 남기는 번호)를 확인해요. `3` 은 "없는 데이터"라는 뜻이에요.
-
-```powershell
-echo $LASTEXITCODE
-```
-
-```text
-3
-```
-
-**18. 조건 없이 내보내기** — 달이나 기간을 안 적으면 막아요.
-
-```powershell
-python -m budget_app export -out all.csv
-```
-
-```text
-[오류] export 에는 --month 또는 --from/--to 조건이 꼭 필요합니다.
-[힌트] 예: export --out export.csv --month 2024-01
-```
-
-**19. 같은 CSV 를 한 번 더 가져오기** — 이미 있는 거래와 똑같다고 알려 주고, 또 넣을지 물어봐요.
-
-```powershell
-python -m budget_app import -from samples/import_sample.csv
-```
-
-| 질문 | 칠 답 |
-| --- | --- |
-| 이 5건을 또 넣을까요? | `n` |
-
-```text
-[완료] imported=0, skipped=5
-```
-
-### 보너스 과제 따라 하기
-
-여기부터는 기본 과제가 아니라 **보너스 과제**예요.
-
-**20. 백업** — 저장 파일을 복사해 둬요. 뒤의 숫자는 지금 날짜와 시간이라서 할 때마다 달라요.
-
-```powershell
-python -m budget_app backup
-```
-
-```text
-[백업 완료] data\backups\20261224-140501
-```
-
-**21. 반복 내역 등록** — 매달 31일에 나가는 월세를 규칙으로 등록해요.
-
-```powershell
-python -m budget_app recurring add
-```
-
-| 질문 | 칠 답 |
-| --- | --- |
-| 매달 며칠 | `31` |
-| 타입 | `expense` |
-| 카테고리 | `rent` |
-| 금액 | `500000` |
-| 메모 | `월세` |
-| 태그 | 그냥 Enter |
-
-```text
-[저장 완료] id=RC-001 (매달 31일 rent 500,000원)
-```
-
-**22. 2월 반복 거래 만들기** — 2월에는 31일이 없으니 마지막 날(28일)로 맞춰요.
-
-```powershell
-python -m budget_app recurring apply -month 2026-02
-```
-
-```text
-[완료] 2026-02 created=1, skipped=0 (이미 있음)
-ID        | 날짜       | 타입    | 카테고리 |    금액 | 메모 | 태그
-----------+------------+---------+----------+---------+------+----------
-TX-000008 | 2026-02-28 | expense | rent     | 500,000 | 월세 | rc:RC-001
-```
-
-**23. 같은 달에 또 만들기** — 이미 만든 달이면 또 만들지 않아요.
-
-```powershell
-python -m budget_app recurring apply -month 2026-02
-```
-
-```text
-[완료] 2026-02 created=0, skipped=1 (이미 있음)
-```
-
-### 정리 — 연습용 폴더 지우기
-
-홈 폴더로 나와요. (폴더 안에 있으면 그 폴더를 지울 수 없어요)
-
-```powershell
-cd ~
-```
-
-연습용 폴더를 통째로 지워요. **폴더 이름이 `m2-practice` 인지 꼭 확인하고** Enter 를 눌러요.
-
-```powershell
-Remove-Item -Recurse -Force m2-practice
-```
-
-처음부터 다시 하고 싶으면 "준비"부터 다시 하면 돼요.
+</details>
 
 ## 2. 저장 파일 위치와 형식
 
@@ -857,3 +477,379 @@ CSV 를 가져올 때 방법은 두 가지가 있어요.
 | 반복 내역 기능 | ✅ | `recurring add/list/remove/apply`, `services.BudgetService.apply_recurring()` |
 | 출력 포맷 테이블 정렬 | ✅ | `formatter.py` (한글 2칸 폭 계산) |
 | 저장 원자성 강화 | ✅ | `storage.atomic_write_lines()` |
+
+---
+
+## 손으로 따라 하기
+
+<details>
+<summary><b>1번부터 23번까지 따라 치기 (눌러서 펼치기)</b></summary>
+
+빈 가계부에서 시작해서 1번부터 순서대로 치면, 주요 기능을 모두 볼 수 있어요. (요리법처럼 위에서 아래로!)
+
+- **Windows PowerShell** 기준이에요. macOS / Linux 는 `python` 대신 `python3` 으로 치면 돼요.
+- 회색 상자가 두 개씩 나와요. **첫 번째는 칠 명령**, **두 번째는 나와야 하는 결과**예요.
+- 질문에 답하는 명령은 **칠 답을 표로** 적었어요. 결과 상자에는 중요한 줄만 적었어요.
+- 앞에서 넣은 거래를 뒤에서 쓰기 때문에 **번호를 건너뛰면 결과가 달라져요.**
+- 내 진짜 가계부(`M2-budget`)가 바뀌지 않게, **연습용 폴더**(`m2-practice`)를 따로 만들어서 해요. 끝나면 지워요.
+- 대화형 질문에서 잘못 쳤으면 `Ctrl + C` 로 멈추고 그 번호를 처음부터 다시 치면 돼요. (마지막 질문까지 답해야 거래가 저장돼요)
+
+### 준비 — 연습용 폴더 만들기
+
+내 홈 폴더로 가요.
+
+```powershell
+cd ~
+```
+
+프로그램을 `m2-practice` 라는 새 폴더에 받아요. 새로 받은 폴더에는 거래가 하나도 없어요.
+
+```powershell
+git clone https://github.com/jangbang37/m2-budget.git m2-practice
+```
+
+그 폴더로 들어가요.
+
+```powershell
+cd m2-practice
+```
+
+> `already exists` 오류가 나오면 전에 만든 연습용 폴더가 남아 있는 거예요. 맨 아래 "정리"를 먼저 하고 다시 받아요.
+
+### 기본 기능
+
+**1. 도움말 보기** — 쓸 수 있는 명령이 모두 나와요. (아래는 앞부분이에요)
+
+```powershell
+python -m budget_app -help
+```
+
+```text
+usage: python -m budget_app [-h] [-help] [-version] <command> ...
+
+파일 기반 콘솔 가계부 (나만의 용돈기입장)
+```
+
+**2. 처음 실행하기** — 저장 파일이 아직 없어도 오류 없이 알아서 만들어요.
+
+```powershell
+python -m budget_app list
+```
+
+```text
+거래 내역이 없습니다. add 명령으로 첫 거래를 추가해 보세요.
+```
+
+**3. 거래 추가** — 날짜를 일부러 한 번 틀려 봐요.
+
+```powershell
+python -m budget_app add
+```
+
+| 질문 | 칠 답 |
+| --- | --- |
+| 날짜 | `2024-13-40` (13월은 없어요. 오류와 힌트가 나오고 다시 물어봐요) |
+| 날짜 | `2024-01-15` |
+| 타입 | `expense` |
+| 카테고리 | `food` |
+| 금액 | `15000` |
+| 메모 | `점심` |
+| 태그 | `meal` |
+
+```text
+[저장 완료] id=TX-000001
+```
+
+**4. 없는 카테고리로 거래 추가** — 새로 등록할지 물어봐요.
+
+```powershell
+python -m budget_app add
+```
+
+| 질문 | 칠 답 |
+| --- | --- |
+| 날짜 | `2024-01-16` |
+| 타입 | `expense` |
+| 카테고리 | `hobby` (아직 없는 카테고리예요) |
+| 등록할까요? | `y` |
+| 금액 | `12000` |
+| 메모 | `영화` |
+| 태그 | 그냥 Enter |
+
+```text
+[저장 완료] category=hobby
+[저장 완료] id=TX-000002
+```
+
+**5. 거래 수정** — 적은 칸(금액, 메모)만 바뀌고 나머지는 그대로예요.
+
+```powershell
+python -m budget_app update -id TX-000001 -amount 20000 -memo 저녁
+```
+
+```text
+[수정 완료] id=TX-000001
+ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모 | 태그
+----------+------------+---------+----------+--------+------+-----
+TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁 | meal
+```
+
+**6. CSV 가져오기** — 거래 5건이 한꺼번에 들어가요.
+
+```powershell
+python -m budget_app import -from samples/import_sample.csv
+```
+
+```text
+[완료] imported=5, skipped=0
+```
+
+**7. 최신순 목록** — 가장 최근 날짜가 맨 위에 나와요.
+
+```powershell
+python -m budget_app list -limit 3
+```
+
+```text
+ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모        | 태그
+----------+------------+---------+----------+--------+-------------+------------
+TX-000002 | 2024-01-16 | expense | hobby    | 12,000 | 영화        |
+TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁        | meal
+TX-000007 | 2024-01-10 | expense | food     | 22,000 | 친구랑 저녁 | meal,friend
+```
+
+**8. 조건으로 검색** — `food` 이면서 `meal` 태그가 붙은 거래만 나와요.
+
+```powershell
+python -m budget_app search -category food -tag meal
+```
+
+```text
+ID        | 날짜       | 타입    | 카테고리 |   금액 | 메모        | 태그
+----------+------------+---------+----------+--------+-------------+------------
+TX-000001 | 2024-01-15 | expense | food     | 20,000 | 저녁        | meal
+TX-000007 | 2024-01-10 | expense | food     | 22,000 | 친구랑 저녁 | meal,friend
+TX-000005 | 2024-01-05 | expense | food     |  8,000 | 김밥        | meal,lunch
+
+총 3건
+```
+
+**9. 예산 정하기** — 1월 예산을 15만 원으로 저장해요.
+
+```powershell
+python -m budget_app budget set -month 2024-01 -amount 150000
+```
+
+```text
+[저장 완료] 2024-01 예산 150,000원
+```
+
+**10. 월별 요약** — 예산을 넘어서 경고가 나와요.
+
+```powershell
+python -m budget_app summary -month 2024-01 -top 3
+```
+
+```text
+[2024-01] 월별 요약 (거래 7건)
+총 수입: 3,000,000원
+총 지출: 213,500원
+잔액: 2,786,500원
+예산: 150,000원 (사용률 142.3%)
+[경고] 예산을 63,500원 초과했습니다!
+
+지출 TOP 3
+1) rent 150,000원
+2) food 50,000원
+3) hobby 12,000원
+```
+
+**11. 거래가 없는 달 요약** — 빈 화면이 아니라 "데이터 없음"이라고 알려 줘요.
+
+```powershell
+python -m budget_app summary -month 2023-05
+```
+
+```text
+[2023-05] 데이터 없음
+```
+
+**12. 껐다 켜도 남아 있는지 확인** — PowerShell 창을 닫았다가 새로 열어요. 그다음 연습용 폴더로 다시 들어가요.
+
+```powershell
+cd ~/m2-practice
+```
+
+```powershell
+python -m budget_app budget show -month 2024-01
+```
+
+```text
+2024-01 예산: 150,000원
+```
+
+**13. 쓰고 있는 카테고리 삭제** — 거래가 있는 카테고리는 그냥 못 지워요. 오류가 나오면 정답이에요.
+
+```powershell
+python -m budget_app category remove -name hobby
+```
+
+```text
+[오류] 'hobby' 카테고리를 쓰는 거래가 1건 있어서 삭제할 수 없습니다.
+[힌트] 대체 카테고리를 정해 주세요. 예: category remove --name hobby --replace etc
+```
+
+**14. 대체 카테고리를 정하고 삭제** — 그 거래를 `etc` 로 옮긴 다음에 지워요.
+
+```powershell
+python -m budget_app category remove -name hobby -replace etc
+```
+
+```text
+[삭제 완료] category=hobby
+거래 1건의 카테고리를 'etc'(으)로 바꿨습니다.
+```
+
+**15. 거래 삭제** — 번호(id)로 골라서 지워요.
+
+```powershell
+python -m budget_app delete -id TX-000002
+```
+
+```text
+[삭제 완료] id=TX-000002 (2024-01-16 etc 12,000원)
+```
+
+**16. CSV 로 내보내기** — 1월 거래 6건이 `export.csv` 파일로 만들어져요.
+
+```powershell
+python -m budget_app export -out export.csv -month 2024-01
+```
+
+```text
+[완료] export.csv (6 records)
+```
+
+### 일부러 틀려 보기
+
+여기서는 `[오류]` 와 `[힌트]` 가 나오거나, 저장하기 전에 한 번 물어보면 정답이에요.
+
+**17. 없는 거래 삭제** — 15번에서 지운 거래를 또 지워 봐요.
+
+```powershell
+python -m budget_app delete -id TX-000002
+```
+
+```text
+[오류] 없는 데이터입니다: id=TX-000002
+[힌트] list 명령으로 id 를 확인하세요. 예: TX-000001
+```
+
+바로 이어서 종료 코드(프로그램이 끝나면서 남기는 번호)를 확인해요. `3` 은 "없는 데이터"라는 뜻이에요.
+
+```powershell
+echo $LASTEXITCODE
+```
+
+```text
+3
+```
+
+**18. 조건 없이 내보내기** — 달이나 기간을 안 적으면 막아요.
+
+```powershell
+python -m budget_app export -out all.csv
+```
+
+```text
+[오류] export 에는 --month 또는 --from/--to 조건이 꼭 필요합니다.
+[힌트] 예: export --out export.csv --month 2024-01
+```
+
+**19. 같은 CSV 를 한 번 더 가져오기** — 이미 있는 거래와 똑같다고 알려 주고, 또 넣을지 물어봐요.
+
+```powershell
+python -m budget_app import -from samples/import_sample.csv
+```
+
+| 질문 | 칠 답 |
+| --- | --- |
+| 이 5건을 또 넣을까요? | `n` |
+
+```text
+[완료] imported=0, skipped=5
+```
+
+### 보너스 과제 따라 하기
+
+여기부터는 기본 과제가 아니라 **보너스 과제**예요.
+
+**20. 백업** — 저장 파일을 복사해 둬요. 뒤의 숫자는 지금 날짜와 시간이라서 할 때마다 달라요.
+
+```powershell
+python -m budget_app backup
+```
+
+```text
+[백업 완료] data\backups\20261224-140501
+```
+
+**21. 반복 내역 등록** — 매달 31일에 나가는 월세를 규칙으로 등록해요.
+
+```powershell
+python -m budget_app recurring add
+```
+
+| 질문 | 칠 답 |
+| --- | --- |
+| 매달 며칠 | `31` |
+| 타입 | `expense` |
+| 카테고리 | `rent` |
+| 금액 | `500000` |
+| 메모 | `월세` |
+| 태그 | 그냥 Enter |
+
+```text
+[저장 완료] id=RC-001 (매달 31일 rent 500,000원)
+```
+
+**22. 2월 반복 거래 만들기** — 2월에는 31일이 없으니 마지막 날(28일)로 맞춰요.
+
+```powershell
+python -m budget_app recurring apply -month 2026-02
+```
+
+```text
+[완료] 2026-02 created=1, skipped=0 (이미 있음)
+ID        | 날짜       | 타입    | 카테고리 |    금액 | 메모 | 태그
+----------+------------+---------+----------+---------+------+----------
+TX-000008 | 2026-02-28 | expense | rent     | 500,000 | 월세 | rc:RC-001
+```
+
+**23. 같은 달에 또 만들기** — 이미 만든 달이면 또 만들지 않아요.
+
+```powershell
+python -m budget_app recurring apply -month 2026-02
+```
+
+```text
+[완료] 2026-02 created=0, skipped=1 (이미 있음)
+```
+
+### 정리 — 연습용 폴더 지우기
+
+홈 폴더로 나와요. (폴더 안에 있으면 그 폴더를 지울 수 없어요)
+
+```powershell
+cd ~
+```
+
+연습용 폴더를 통째로 지워요. **폴더 이름이 `m2-practice` 인지 꼭 확인하고** Enter 를 눌러요.
+
+```powershell
+Remove-Item -Recurse -Force m2-practice
+```
+
+처음부터 다시 하고 싶으면 "준비"부터 다시 하면 돼요.
+
+</details>
